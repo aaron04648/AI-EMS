@@ -232,7 +232,7 @@ The price is still not stable within this period (the level rises from 2024 to 2
 
 ![Swiss reservoir level per year against the 2015–2023 range, and Swiss price against the marginal cost of a gas plant](figures/data_preparation/01_new_sources.png)
 
-- **What we see:** The reservoir level follows the same curve every year: it is drawn down in winter and refilled by the snowmelt, with its low in April and its high in September. In early 2024 the lakes were about 10 percentage points fuller than usual and prices were low (76 EUR/MWh on average in 2024). From 2025 they were 3–12 points emptier than usual while prices rose (102 EUR/MWh in 2025, 128 EUR/MWh in 2026). This deviation becomes the candidate **reservoir level anomaly**. The marginal cost of a gas plant runs parallel to the Swiss monthly price, because gas plants in the neighbouring countries set the price in many hours. It explains the price **level** over months, not the swings within a day.
+- **What we see:** The reservoir level follows the same curve every year: it is drawn down in winter and refilled by the snowmelt, with its low in April and its high in September. In early 2024 the lakes were about 10 percentage points fuller than usual and prices were low (76 EUR/MWh on average in 2024). From 2025 they were 3–12 points emptier than usual while prices rose (102 EUR/MWh in 2025, 131 EUR/MWh in January–October 2026). This deviation becomes the candidate **reservoir level anomaly**. The marginal cost of a gas plant runs parallel to the Swiss monthly price, because gas plants in the neighbouring countries set the price in many hours. It explains the price **level** over months, not the swings within a day.
 
 ## Features
 
@@ -264,7 +264,7 @@ A model trained with these TSO forecasts would use information from the future. 
 ### Target: the change against the previous day
 
 Rather than predicting the price level directly, the model predicts its **change against the previous day** (`price − CH lag 24 h`); the final forecast is yesterday's price plus the predicted change.
-- **Advantage:** The price level rises during the test period (about 128 EUR/MWh in 2026) above almost all training values. Tree models cannot extrapolate beyond the range they were trained on and would systematically forecast too low, whereas a 24 h change stays in a similar range across years.
+- **Advantage:** The price level rises during the test period (about 131 EUR/MWh in January–October 2026) above almost all training values. Tree models cannot extrapolate beyond the range they were trained on and would systematically forecast too low, whereas a 24 h change stays in a similar range across years.
 - **Trade-off:** Anchoring to the 24 h lag propagates yesterday's anomalies (such as an unusual holiday or price-spike day) into the baseline, requiring the model to learn a larger corrective jump on the following day.
 
 For the same reason, the weather forecasts are also used as **change features** (Δ = value for D+2 minus value 24 h earlier). *More wind than yesterday* explains a falling price better than *a lot of wind*. This approach already brought the error of the existing D+1 pipeline in `analysis/` below 10 %.
@@ -279,7 +279,7 @@ For the same reason, the weather forecasts are also used as **change features** 
 
 **Why sine and cosine?** As a plain number from 0 to 23, 23:00 and 00:00 would be far apart although they are neighbours. Placed on a circle, with sine and cosine together, they lie next to each other. The same holds for December and January.
 
-The table only describes the candidates. Which of them the model uses is derived in Section 4 from the correlation matrix, the relevance and the clusters (see *Selected predictors for XGBoost*).
+The table only describes the candidates. Which of them the model uses is derived in Section 4 from the correlation matrix, the relevance and the clusters (see *Selected predictors for XGBoost* in Section 4).
 
 | # | Predictor (column in the CSV) | Type | Unit | Meaning | Available as |
 |---|---|---|---|---|---|
@@ -334,7 +334,7 @@ The table only describes the candidates. Which of them the model uses is derived
 
 1. **Lead-in from 2023.** The lags would be empty in the first days of 2024: the 168 h lag needs the week before, and the actuals with a 72 h lag need the last days of 2023. December 2023 is therefore loaded as a lead-in for prices, actual generation and trade, and the lags are computed from it.
 2. **Short gaps** (up to 7 days in a row) are filled with the value of the **same hour on the previous day**, or of the **previous week** if that is missing as well. This matches the daily and weekly structure of the market (autocorrelation, Section 2). This fills 30 hours of French nuclear data and 2 hours of the neighbouring prices.
-3. **Not filled:** the block from 01.01. to 17.02.2024 in the weather forecasts. Open-Meteo has no archived forecasts for it, and for 2023 none at all, so a value from the previous day would be invented. The modelling data set therefore starts on **18.02.2024**.
+3. **Not filled:** the block from 01.01. to 17.02.2024 in the weather forecasts. Open-Meteo has archived forecasts only from 20.01.2024, wind at 100 m only from 18.02.2024, and for 2023 none at all, so a value from the previous day would be invented. The modelling data set therefore starts on **18.02.2024**.
 
 The price itself has no gaps, and the targets are never filled.
 
@@ -343,26 +343,9 @@ The price itself has no gaps, and the targets are never filled.
 
 # 4. Data Modeling
 
-> ⚠️ **Deliverable - 03.12.2026:** Summarize the data modeling approach.
-
 ## Concept
 
-The modelling concept follows four stages: we first verify in a quick baseline check whether archived D+2 weather forecasts reduce forecast error, then screen the 46 candidate predictors down to a compact core set in three steps, define our chronological Train/Validation/Test split, and finally justify our choice of XGBoost against purely additive Multiple Linear Regression and compare their predictor importances.
-
-### Baseline check: value of D+2 weather forecasts
-
-**Direct comparison.** Before reducing the 46 candidates and tuning the model, a quick pretest with XGBoost (`objective="reg:absoluteerror"`, trained on `18.02.2024–30.09.2025`, evaluated on `01.10.2025–30.10.2026` on the 24 h price-change target; figure in *Pretest* below) checks what the archived D+2 weather forecasts are worth:
-
-| Variant | Available on day D? | nMAE in test |
-|---|---|---|
-| Naive: training mean price | yes | 42.4 % |
-| Naive: price of the previous day | yes | 14.2 % |
-| **Without** forecasts for D+2 | yes | 12.6 % |
-| **With the weather forecast** (selected: temperature CH, radiation CH, wind DE) | yes | **11.3 %** |
-| With the weather forecast of all countries (all 15 series) | yes | 11.3 % |
-| With the TSO forecast, i.e. pretending D+1 were D+2 | **no** | 10.2 % |
-
-Even without any forecast for D+2 the model beats the naive previous-day forecast (12.6 % vs 14.2 %). The selected weather forecast lowers the error to **11.3 %**, which recovers most of the gain the TSO forecast would bring. Using all 15 weather series barely changes the error (11.26 % vs 11.30 %); `03_modeling` checks which additional series are worth keeping (for example French wind). Pretending that the TSO forecast for D+1 were already known for D+2 gives 10.2 %—a number that would be too optimistic and unreachable in operation.
+The modelling concept follows four stages: we screen the 46 candidate predictors down to a compact core set in three steps, define our chronological Train/Validation/Test split, justify our choice of XGBoost against purely additive Multiple Linear Regression in a pretest (including the value of the archived D+2 weather forecasts) and compare their predictor importances, and finally improve both models in a second run decided on the validation folds. All comparisons in this section use the development period (`18.02.2024 – 31.10.2025`) only; the test holdout is left for Section 5.
 
 ### Starting point: 46 candidate predictors
 
@@ -388,18 +371,15 @@ Many of these candidates measure almost the same thing, and some have no relatio
 - **What we want to analyse:** Blocks of strongly related predictors away from the diagonal, from which one representative is enough. The top two rows (the targets) give a first impression of relevance.
 - **Method:** **Spearman rank correlation ρ** between all 46 candidates and the two targets. Blue means the two rise together, red means one rises while the other falls; the darker, the stronger. Values with |ρ| ≥ 0.7 are labelled.
 
-**Why Spearman instead of Pearson?** Pearson measures how well the points lie on a *straight line* using the actual values; Spearman first replaces every value by its *rank* and measures whether B rises monotonically when A rises. The trade-off differs by model family:
+**Why Spearman instead of Pearson?** Pearson measures how well the points lie on a *straight line* using the actual values; Spearman first replaces every value by its *rank* and measures whether B rises monotonically when A rises.
 
-- **For decision-tree models (XGBoost) — why Spearman fits:**
+- **For XGBoost, Spearman fits:**
   1. **Price spikes:** the Swiss price ranges from −464 to +872 EUR/MWh around a median of about 100. In Pearson a single hour at −464 counts with its full distance; in Spearman it is just rank 1.
-  2. **Curved relationships:** residual load → price follows the merit order (flat, then steep once gas plants are needed), and wind speed → wind power is non-linear too. Pearson underestimates such relationships; Spearman captures them fully as long as they are monotonic.
-  3. **Model alignment:** tree models split data at thresholds and depend only on the *ordering* of values, which is exactly what Spearman measures.
-- **For the linear reference model (Multiple Linear Regression) — where Pearson is needed:**
-  1. **Linearity matters:** multiple linear regression fits weighted linear combinations of raw feature values, not ranks. Pearson directly measures the linear signal the model can exploit and detects linear multicollinearity that inflates coefficient variance.
-  2. **Curved relationships can mislead:** Spearman can show a strong correlation for a curved monotonic driver (e.g., radiation vs. hour of the day: Pearson −0.68 vs. Spearman −0.81) that a linear model cannot capture without explicit non-linear transforms (polynomials, splines, or interactions).
-  3. **Shared outlier sensitivity:** because ordinary least squares minimises squared errors, a linear model shares Pearson's sensitivity to extreme spikes (like −464 EUR/MWh). Checking Pearson alongside Spearman (and inspecting residual outliers) is therefore necessary when diagnosing the linear baseline.
+  2. **Curved relationships:** residual load → price follows the merit order (flat, then steep once gas plants are needed), and wind speed → wind power is non-linear too. Spearman captures such relationships fully as long as they are monotonic.
+  3. **Model alignment:** tree models split at thresholds and only use the *ordering* of values, which is exactly what Spearman measures.
+- **For the linear reference model, Pearson remains useful:** a linear regression uses the raw values, so Pearson shows the linear signal it can exploit. A strong Spearman correlation of a curved driver (e.g. radiation vs. hour of the day: Pearson −0.68, Spearman −0.81) cannot be used by a linear model without non-linear terms, and least squares shares Pearson's sensitivity to spikes.
 
-From 2024 the difference between both metrics is mostly small for linear-like drivers (previous-day price: Pearson 0.84, Spearman 0.88) and larger where relationships are curved. Because our primary model is XGBoost, Spearman is the safer primary screening criterion so no single extreme spike dictates feature selection, while Pearson informs diagnostics for the linear reference model.
+From 2024 the two differ little for linear-like drivers (previous-day price: Pearson 0.84, Spearman 0.88) and more where relationships are curved. Because XGBoost is the primary model, Spearman is the screening criterion, so no single extreme spike dictates the selection.
 
 Neither metric captures non-monotonic effects: the price is high in the morning, low at midday, and high again in the evening, so hour of the day appears weak (ρ ≈ 0.1) even though it matters. Step 2 therefore adds mutual information.
 
@@ -415,26 +395,14 @@ Neither metric captures non-monotonic effects: the price is high in the morning,
 
 ### Step 2: Relevance for the target
 
-- **Why this figure:** Step 1 shows which predictors are redundant, but not which ones matter for the price. Here every candidate is compared with the targets on its own.
-- **What we want to analyse:** Which candidates relate to the price *level*, which to the *change* against the previous day, and which to neither? A model that corrects yesterday's price needs different inputs than one that predicts the level.
-- **Method:** each candidate against the price (Spearman ρ), against the price change (Spearman ρ), and against the price as mutual information, which also captures non-monotonic effects such as the hour of the day.
+The two Spearman columns of the relevance analysis are the first two rows of the matrix above: each candidate against the price and against the price change. Step 2 adds **mutual information**, which also captures non-monotonic effects such as the hour of the day. For more insight, the notebook ([02_data_preparation.ipynb](notebooks/02_data_preparation.ipynb), section 4) contains the full relevance chart and table of all candidates.
 
-![Relevance of every candidate: correlation with price and price change, mutual information](figures/data_preparation/04_relevance.png)
-
-**What we see:**
-- **Strongest available signals:** the Swiss price of the previous day (ρ 0.88) and of the previous week (0.85).
-- **Next in line:**
-  - the reservoir level relative to normal (−0.59): less water than usual → higher prices;
-  - the gas-plant marginal cost (0.57);
-  - temperature and radiation (both about −0.3): warm and sunny → more solar and less heating → cheaper.
-- **The change against the previous day** is explained by other predictors:
-  - the weekend (−0.34);
-  - German wind (−0.15): more wind than yesterday makes the price cheaper. On the price *level*, wind has no effect (−0.01).
-
-  Slow variables such as gas and the reservoir level are ≈ 0 here, because they barely change from one day to the next.
+**Summary:**
+- **Price level:** the previous-day and previous-week price are the strongest available signals (ρ 0.88 and 0.85), followed by the reservoir level anomaly (−0.59), the gas-plant marginal cost (+0.57) and temperature and radiation (about −0.3).
+- **Price change against the previous day:** the weekend (−0.34) and German wind (−0.15); slow variables such as gas and the reservoir level are ≈ 0.
 - **No relationship:** wind in CH, IT and AT, reservoir generation and the raw reservoir level (|ρ| ≤ 0.06).
-- **The same-hour neighbouring prices** are the strongest signal of all (AT 0.90), but they are fixed in the same auction and unknown at forecast time. Forecasting them would be the same task as forecasting the Swiss price.
-- **Caution with slow variables:** over our 2.8 years, the reservoir level, gas price and Swiss nuclear power act almost like a date stamp. Mutual information therefore overrates them (e.g. the raw reservoir level has MI 0.62 although ρ ≈ 0.06). Whether they really help is decided in the model test.
+- **Not usable:** the same-hour neighbouring prices are the strongest signal (AT 0.90), but unknown at forecast time.
+- **Caution:** over 2.8 years, slow variables act almost like a date stamp, so mutual information overrates them (raw reservoir level: MI 0.62, ρ ≈ 0.06). Whether they help is decided in the model test.
 
 ### Step 3: Clusters, keeping one predictor per group
 
@@ -446,7 +414,7 @@ Hierarchical clustering with the distance 1 − |ρ| groups candidates with |ρ|
 | **shorten**: redundant, one representative is enough | 14 | CH lag 48 h, AT lag 24 h, IT-North lag 24 h, CH previous-day mean, gas price, holiday DE; temperature and radiation for DE, FR, IT and AT (8) |
 | **drop**: no relationship | 5 | wind CH, IT and AT for D+2, reservoir generation, raw reservoir level |
 | **not available** | 4 | same-hour neighbouring prices |
-| **test in the model** | 9 | DE and FR lag 24 h, wind FR for D+2, CO₂ price, nuclear CH/FR, run-of-river, net import, 7-day precipitation. These are weak or slow signals and are kept only if they lower the error on a later test period |
+| **test in the model** | 9 | DE and FR lag 24 h, wind FR for D+2, CO₂ price, nuclear CH/FR, run-of-river, net import, 7-day precipitation. These are weak or slow signals and are kept only if they lower the error on the validation folds (see *Validation strategy*) |
 
 ### Why each of the 19 candidates is left out
 
@@ -479,11 +447,11 @@ Hierarchical clustering with the distance 1 − |ρ| groups candidates with |ρ|
 
 11. **Holiday DE vs holiday CH (ρ 0.88).** Of 28 holidays, 22 are shared; only 3 are German-only and 3 Swiss-only.
 
-These are pairwise statistics. A tree model can still exploit interactions, for example solar matters only around midday. The list is the starting point for `03_modeling`, where the groups are added step by step and evaluated on a later test period.
+These are pairwise statistics. A tree model can still exploit interactions, for example solar matters only around midday. The list is the starting point for `03_modeling`, where the 9 "test in model" candidates are added one at a time and evaluated on the validation folds.
 
 ### Selected predictors for XGBoost
 
-The three steps and the panels above give the following decision for each of the 46 candidates. This list is the input for `03_modeling.ipynb`: the 14 kept predictors form the base model, and the 9 candidates marked "test in model" are added step by step and kept only if they lower the error on a later test period.
+The three steps and the panels above give the following decision for each of the 46 candidates. This list is the input for `03_modeling.ipynb`: the 14 kept predictors form the base model. In the model, the three kept weather forecasts (temperature CH, radiation CH, wind DE) are also used as 24 h changes (Δ, see *Target* in Section 3), so the base model has **17 inputs**. The 9 candidates marked "test in model" are added one at a time and kept only if they lower the error on the validation folds (see *Validation strategy*).
 
 | # | Predictor | Decision | Reason |
 |---|---|---|---|
@@ -529,21 +497,21 @@ Because electricity prices are strongly autocorrelated and exhibit seasonal and 
 | Split | Period | Purpose |
 |---|---|---|
 | **Train + Validation (expanding-window CV)** | `18.02.2024 – 31.10.2025` (~20.4 months) | Hyperparameter tuning and step-by-step selection of the 9 *"test in model"* candidates. An initial 12-month training window (`02/2024 – 01/2025`, one full seasonal cycle) expands chronologically across rolling 1–2 month validation folds through `10/2025`, always respecting the day-D 12:00 forecast issuance cutoff. |
-| **Test holdout (untouched)** | `01.11.2025 – 30.10.2026` (exact 12 months) | Final out-of-sample evaluation across one complete seasonal cycle, matching Goal 1 (holdout of at least 12 months). Never used for feature selection, model selection, or tuning. |
+| **Test holdout** | `01.11.2025 – 30.10.2026` (exact 12 months) | Final out-of-sample evaluation across one complete seasonal cycle, matching Goal 1 (holdout of at least 12 months). Never used for feature selection, model selection, or tuning; evaluated once in `04_evaluation.ipynb`. |
 
-- **Why this split works:** Expanding-window cross-validation tests every tuning and feature decision across multiple seasons without touching the final 12-month holdout, preventing overfitting on the limited ~2.8-year history.
+- **Why this split works:** Expanding-window cross-validation tests every tuning and feature decision in `03_modeling.ipynb` across multiple seasons without touching the final 12-month holdout, preventing overfitting on the limited ~2.8-year history.
 - **Limitation:** Reserving a full 12-month holdout leaves ~20.4 months for development (only ~8–9 months of post-initial-year validation folds), so validation metrics carry higher seasonal variance than a multi-year validation set; this is why we evaluate both nMAE and rMAE across folds.
-- **Relation to the pretest:** The quick pretest in `02_data_preparation.ipynb` used a simple **2-way chronological split** (`18.02.2024 – 30.09.2025` train, `01.10.2025 – 30.10.2026` test) solely as an early sanity check on weather-forecast value and model families—no hyperparameters or feature subsets were tuned on that split.
+- **Relation to the pretest:** The pretest, the variable importance and the second run (`03_modeling.ipynb`, Sections 2–4) all use the same development period and the same five validation folds (Feb–Mar, Apr–May, Jun–Jul, Aug–Sep, Oct 2025). The holdout is therefore not touched by any comparison or decision.
 
 ### Model choice: XGBoost
 
 Based on these findings, we chose **XGBoost** (gradient-boosted decision trees) as our primary model, while keeping a **purely additive Multiple Linear Regression** as our transparent reference benchmark.
 
-- **Strengths of XGBoost:** It handles non-linear thresholds (the merit-order knee), feature interactions (such as solar × midday × summer), extreme price spikes, and missing values natively. Sequential boosting corrects systematic errors in difficult hours (evening peaks, negative prices) while regularisation limits outlier chasing. Crucially for hourly electricity prices, **XGBoost is immune to autocorrelation** in the residuals—unlike classical OLS inference or ARIMA models that assume uncorrelated errors (chronological splitting is still strictly required to prevent temporal leakage).
+- **Strengths of XGBoost:** It handles non-linear thresholds (the merit-order knee), feature interactions (such as solar × midday × summer), extreme price spikes, and missing values natively. Sequential boosting corrects systematic errors in difficult hours (evening peaks, negative prices) while regularisation limits outlier chasing. Autocorrelation does not violate an assumption of XGBoost, since it makes none about the errors (unlike the significance tests of ordinary least squares); it is used as a signal through the lags. Chronological splitting is still strictly required to prevent temporal leakage.
 - **Trade-offs of XGBoost:** Tree models cannot extrapolate beyond the target range seen in training (which we mitigate by predicting the 24 h price change rather than the raw level), are less directly interpretable than linear coefficients (requiring feature importance / SHAP for explanations), and can overfit a ~2.8-year dataset if hyperparameters are not regularised via chronological CV.
 
 **Why not a classical time-series model (ARIMA, SARIMA, SARIMAX)?** Although classical time-series models offer a transparent statistical formulation and well-understood uncertainty intervals, our price series violates their core assumptions:
-- **The series is not stable.** The price level changes sharply between years (the 2022 crisis; from 76 EUR/MWh in 2024 to 128 EUR/MWh in 2026), and the market switched to 15-minute products on 01.10.2025. SARIMA assumes that the structure of the series stays the same after differencing.
+- **The series is not stable.** The price level changes sharply between years (the 2022 crisis; from 76 EUR/MWh in 2024 to 131 EUR/MWh in January–October 2026), and the market switched to 15-minute products on 01.10.2025. SARIMA assumes that the structure of the series stays the same after differencing.
 - **It has several seasonalities at once:** the day (24 h), the week (168 h) and the year. SARIMA handles one seasonal period well; several make it slow and unstable.
 - **Extreme values.** Negative prices down to −464 EUR/MWh and spikes up to 872 EUR/MWh distort a linear model with normally distributed errors.
 - **Many external drivers with non-linear effects.** SARIMAX can include external variables, but only *linearly*. The effect of wind on the price depends on whether gas plants are needed (merit order), and a holiday has a different effect at midday than in the evening.
@@ -551,54 +519,77 @@ Based on these findings, we chose **XGBoost** (gradient-boosted decision trees) 
 **Why not multiple linear regression as the primary model?** We intentionally keep Multiple Linear Regression **purely additive** (a plain linear combination of the predictors, without advanced manual polynomial terms, splines, or interaction engineering) so it serves as a simple, fast, and directly interpretable reference benchmark that also extrapolates linearly. However, an additive linear model assumes every predictor adds a fixed amount to the price independently of all others. That does not match how the electricity market works: more demand hardly matters while hydro and nuclear cover it, and becomes expensive once gas plants are needed; solar lowers the price only at midday and primarily in summer.
 
 **Pretest.**
-- **Why this figure:** The selection so far rests on correlations. Before the actual modelling (and separate from the three-way Train/Validation/Test split above), we ran a quick 2-way chronological pretest (`18.02.2024–30.09.2025` train, `01.10.2025–30.10.2026` test) to sanity-check two design choices: whether archived D+2 weather forecasts are worth the effort, and how purely additive Multiple Linear Regression compares against XGBoost and the naive baselines.
-- **What we want to analyse:** Left, how much the error drops with the weather forecast compared with no forecast and with the (unavailable) TSO forecast. Right, how the naive baselines (training mean and previous-day price), purely additive Multiple Linear Regression, and XGBoost compare on the exact same 17 kept predictors, including both overall nMAE and daily nMAE dispersion (mean, standard deviation, and variance across test days).
+- **Why this figure:** The selection so far rests on correlations. Before the actual modelling we check two design choices on the five validation folds of the development period (see *Validation strategy*; the holdout is not used): whether archived D+2 weather forecasts are worth the effort, and how purely additive Multiple Linear Regression compares against XGBoost and the naive baselines.
+- **What we want to analyse:** Left, how much the error drops with the weather forecast compared with no forecast and with the (unavailable) TSO forecast. Right, how the naive baselines (training mean and previous-day price), purely additive Multiple Linear Regression, and XGBoost compare on the exact same 17 inputs (the 14 kept predictors plus the 24 h changes (Δ) of the three kept weather forecasts), including the mean nMAE and rMAE over the folds and the standard deviation of the daily nMAE.
 
-![Pretest: value of the weather forecast and comparison of naive baselines, purely additive linear regression, and XGBoost](figures/data_preparation/06_pretest.png)
+![Pretest: value of the weather forecast and comparison of naive baselines, purely additive linear regression, and XGBoost](figures/modeling/01_pretest.png)
 
-| Model | Test nMAE | Daily nMAE SD | Daily nMAE Variance |
-|---|---|---|---|
-| Naive: training mean price | 42.4 % | 25.8 % | 666.5 |
-| Naive: previous-day price (lag 24 h) | 14.2 % | 11.9 % | 140.9 |
-| Multiple linear regression (purely additive) | 11.8 % | 7.4 % | 54.7 |
-| XGBoost (default L2 / MSE objective) | 12.1 % | 9.3 % | 86.5 |
-| **XGBoost (L1 / MAE objective)** | **11.3 %** | **8.2 %** | **66.7** |
+| Variant (17 inputs, untuned) | Available on day D? | Mean validation nMAE | rMAE | Daily nMAE SD |
+|---|---|---|---|---|
+| Naive: training mean price | yes | 33.3 % | 2.11 | 15.5 % |
+| Naive: previous-day price (lag 24 h) | yes | 17.1 % | 0.95 | 14.0 % |
+| XGBoost **without** forecasts for D+2 | yes | 14.1 % | 0.77 | 9.7 % |
+| **XGBoost with the weather forecast** (temperature CH, radiation CH, wind DE) | yes | **12.4 %** | **0.68** | **8.3 %** |
+| XGBoost with the weather forecast of all countries (all 15 series) | yes | 12.2 % | 0.67 | 8.1 % |
+| XGBoost with the TSO forecast, i.e. pretending D+1 were D+2 | **no** | 10.3 % | 0.60 | 6.5 % |
+| Multiple linear regression (purely additive) | yes | 14.7 % | 0.81 | 9.2 % |
+| XGBoost with the default L2 / MSE objective | yes | 13.0 % | 0.72 | 8.1 % |
 
-**Comparing Linear Regression and XGBoost (and why the gap stays modest).** With default L2 (squared-error) loss, untuned XGBoost scores **12.1 %**—slightly behind purely additive OLS (**11.8 %**)—because squared-error splits over-react to extreme price spikes. Switching XGBoost's training loss to **L1 / MAE** (`objective="reg:absoluteerror"`), which directly aligns with our nMAE evaluation metric, lowers XGBoost to **11.3 %** and widens its advantage over purely additive linear regression to **0.54 percentage points** (`11.30 %` vs. `11.84 %`). Further depth and learning-rate tweaks on this pretest split did not widen the gap further. The remaining gap stays modest because predicting the 24 h price *change* (`price − CH lag 24h`) already absorbs the non-stationary price level and most regime shift, leaving a largely additive short-term correction that OLS handles surprisingly well; in addition, the ~19-month training window limits how deeply tree interactions can be estimated without overfitting. Full hyperparameter tuning and step-by-step selection of the 9 *"test in model"* candidates follow in `03_modeling.ipynb`, with purely additive Multiple Linear Regression kept as the reference model.
+**Value of the weather forecast.** Even without any forecast for D+2 XGBoost beats the naive previous-day forecast (14.1 % vs 17.1 %). The selected weather forecast lowers the error to **12.4 %**, which recovers a little less than half of the gain the TSO forecast would bring (1.7 of 3.8 percentage points). Using all 15 weather series lowers the error only slightly (12.2 %), so the base model keeps the three selected series. Pretending that the TSO forecast for D+1 were already known for D+2 gives 10.3 %—a number that would be too optimistic and unreachable in operation.
+
+**Comparing Linear Regression and XGBoost.** Untuned and on the same 17 inputs, XGBoost with L1 / MAE loss (`objective="reg:absoluteerror"`, aligned with the nMAE) is **2.3 percentage points** better than purely additive linear regression (12.4 % vs 14.7 %), and it is ahead in **every one of the five folds**. The L1 loss is better than the default L2 loss (13.0 %), because squared-error splits over-react to extreme price spikes; L2 wins only in the Apr–May fold. The folds differ strongly in difficulty: Apr–May 2025 is the hardest (naive 25.5 %, XGBoost 19.1 %), with many solar hours and negative prices, while Feb–Mar and Oct 2025 are the easiest (XGBoost 7.9 % and 6.7 %).
 
 ### Feature & Variable Importance: XGBoost vs. Multiple Linear Regression
 
-To inspect which predictors drive each model—and whether both models rely on the same drivers—we compute model-native importance on the exact same 17 predictors and Δ-price training target (`18.02.2024–30.09.2025`):
+To inspect which predictors drive each model—and whether both models rely on the same drivers—we compute model-native importance on the exact same 17 inputs (the 14 kept predictors plus the 24 h changes (Δ) of the three kept weather forecasts) and Δ-price target, both models fitted on the development period (`18.02.2024–31.10.2025`):
 - **XGBoost (`total_gain`):** normalized `feature_importances_` (summing to 100 %), measuring each feature's share of total loss reduction across all tree splits.
-- **Multiple Linear Regression (`ΔR²`):** drop-one-column `ΔR² = R²_full − R²_reduced` via `statsmodels.api.OLS` (full `R² = 0.542`), measuring the unique linear variance lost when each predictor is removed while all other 16 predictors remain.
+- **Multiple Linear Regression (`ΔR²`):** drop-one-column `ΔR² = R²_full − R²_reduced`, refitting the linear regression without the predictor (full `R² = 0.543`), measuring the unique linear variance lost when each predictor is removed while all other 16 predictors remain.
 
-![Feature importance in XGBoost (total_gain) side-by-side with variable importance in purely additive Multiple Linear Regression (drop-one ΔR²)](figures/data_preparation/07_feature_importance.png)
+![Feature importance in XGBoost (total_gain) side-by-side with variable importance in purely additive Multiple Linear Regression (drop-one ΔR²)](figures/modeling/02_variable_importance.png)
 
 **Do both models rely on the same features?**
-- **Strong agreement at the top:** Both models rank the **exact same top 3 predictors in the exact same order**—`CH lag 24h` (`25.7 %` total gain / `ΔR² = 0.302`, capturing mean reversion from yesterday's price), `Weekend` (`14.5 %` / `0.063`, capturing the Saturday/Sunday demand drop), and `CH lag 168h` (`11.7 %` / `0.050`, weekly seasonality). Both models also place `Radiation CH (D+2)` (`6.9 %` / `0.041`) and German wind (`Wind 100m DE (D+2)` / `Δ Wind 100m DE (D+2)`) among the top drivers.
+- **Strong agreement at the top:** Both models rank the **exact same top 3 predictors in the exact same order**—`CH lag 24h` (`25.7 %` total gain / `ΔR² = 0.304`, capturing mean reversion from yesterday's price), `Weekend` (`13.5 %` / `0.061`, capturing the Saturday/Sunday demand drop), and `CH lag 168h` (`12.0 %` / `0.051`, weekly seasonality). Both models also place `Radiation CH (D+2)` (`7.3 %` / `0.042`, 5th and 4th) and German wind (`Wind 100m DE (D+2)` / `Δ Wind 100m DE (D+2)`) among the top drivers. Overall the two rankings agree moderately (Spearman ρ = 0.66 between the ranks).
 - **Key differences explained by model mechanics:**
-  1. **German wind level vs. 24 h wind change:** XGBoost ranks `Δ Wind 100m DE (D+2)` #4 (`10.8 %`), whereas OLS assigns it a small `ΔR²` (`0.009`) and ranks `Wind 100m DE (D+2)` higher (`0.020`). Because the two wind series are collinear, drop-one `ΔR²` only credits *unique* variance lost when one column is removed while its correlated partner stays in the model.
-  2. **Slow macro & regime variables (`CH mean 7 days`, `Reservoir level anomaly`, `Gas plant marginal cost`):** Nearly zero unique `ΔR²` in purely additive OLS (`≤ 0.007`) because slow variables barely change from day to day and have little direct linear effect on a 24 h price *change*. In XGBoost (`3.0–4.8 %` each), trees use them as **regime-conditioning splits** (a sunny or windy day shifts prices differently when reservoirs are scarce or gas marginal costs are high).
-  3. **Intraday & holiday terms (`Hour sin`, `Holiday CH`):** Rank higher in OLS (`ΔR² = 0.018` and `0.012`) because a purely additive linear model needs both cyclic components and an explicit holiday indicator to approximate intraday/holiday shifts, whereas XGBoost isolates midday and night regimes interactively via `Hour cos` (`5.2 %`) and `Radiation CH (D+2)`.
+  1. **German wind level vs. 24 h wind change:** XGBoost ranks `Δ Wind 100m DE (D+2)` #4 (`10.5 %`), whereas the linear regression assigns it a small `ΔR²` (`0.010`, #9) and ranks `Wind 100m DE (D+2)` higher (`0.019`, #5). Because the two wind series are collinear, drop-one `ΔR²` only credits *unique* variance lost when one column is removed while its correlated partner stays in the model.
+  2. **Slow macro & regime variables (`CH mean 7 days`, `Reservoir level anomaly`, `Gas plant marginal cost`):** Nearly zero unique `ΔR²` in the purely additive linear regression (`≤ 0.008`) because slow variables barely change from day to day and have little direct linear effect on a 24 h price *change*. In XGBoost (`3.0–5.4 %` each), trees use them as **regime-conditioning splits** (a sunny or windy day shifts prices differently when reservoirs are scarce or gas marginal costs are high).
+  3. **Intraday & holiday terms (`Hour sin`, `Holiday CH`):** Rank higher in the linear regression (`ΔR² = 0.018` and `0.012`, #6 and #8, vs #14 and #17 in XGBoost) because a purely additive linear model needs both cyclic components and an explicit holiday indicator to approximate intraday/holiday shifts, whereas XGBoost isolates midday and night regimes interactively via `Hour cos` (`5.0 %`) and `Radiation CH (D+2)`.
 
-### Possible extension: converting the weather into solar, wind and load
+### Second run: improving both models on the validation folds
 
-**How the idea came up.** When preparing the forecasts we asked why the TSO forecasts for solar, wind and load cannot simply be used for D+2. The answer was timing: they are only published for the next day, in the evening of D+1. So we asked the next question: *is there no weather API that forecasts two days ahead?* There is, but it delivers **weather** (W/m², km/h, °C), not **production in megawatts**. The TSOs close this gap with their own models, which convert the weather forecast into solar, wind and load forecasts.
+Both models are improved step by step; a step is kept only if it lowers the mean validation nMAE of that model, and the linear regression is offered the fair counterpart of every XGBoost step (`03_modeling.ipynb`, Section 4). All inputs are known on day D at 12:00.
 
-**What the extension would do.** An intermediate model per country and quantity would learn to map the weather forecast plus the calendar (and a trend for new solar and wind capacity) to the measured production. From its output the **residual load** for D+2 could be computed (load − solar − wind). This is the quantity that physically sets the price via the merit order, and it was the strongest driver in the EDA.
+![Second run: steps decided on the validation folds and error per fold](figures/modeling/03_second_run.png)
 
-**Why it could be worth it.**
-- The price model would get a few physically meaningful inputs in MW instead of many raw weather series, and would no longer have to learn the detour *weather → production → price* by itself.
-- The growth of solar and wind capacity over the years would be handled in the intermediate model; for the price model the same wind speed would otherwise mean more production every year.
-- The intermediate model must be trained out-of-fold (each period estimated by a model that has not seen it), otherwise its estimates would be too good in training.
+| Step | XGBoost | Linear regression |
+|---|---|---|
+| First run (17 inputs, untuned) | 12.4 % | 14.7 % |
+| 1 Calendar: hour, weekday, month as plain numbers (XGBoost) / weekday dummies (LR) | **11.6 %** | 14.6 % |
+| 2 Loss: L2 instead of L1 (XGBoost, not kept) / median regression (LR) | 12.2 % (not kept) | **13.4 %** |
+| 3 Tuning: depth 8, min. leaf 20, 300 trees (XGBoost only) | 11.4 % | – |
+| 4 "Test in model" candidates, one at a time | 11.2 % (DE lag 24 h, FR lag 24 h, CO₂ kept) | 13.3 % (nuclear CH, run-of-river, precipitation kept) |
+| 5 Extra inputs (39 columns, see below) | **10.6 %** | **12.2 %** |
+| 6 Smaller learning rate: 0.015 with 1200 trees (XGBoost only) | 10.5 % | – |
+| **Second run (rMAE)** | **10.5 % (0.59)** | **12.2 % (0.67)** |
 
-**Why we leave it out for now.** We built a first version and tested it. It added a second model and about 25 minutes of computing time, and in the pretest it was **not better** than giving the weather forecast directly to XGBoost (12.3 % vs 11.8 % nMAE). Wind two days ahead is hard to convert precisely (22–44 % error per country), and XGBoost already learns the relationship from the weather. The extension becomes interesting if the conversion improves, for example with installed capacity per region, curtailment information or better weather points for offshore wind.
+**Extra inputs (step 5).** Five groups, offered as one block:
+- *all weather series:* temperature, radiation and wind of all five countries with their Δ;
+- *day type of D+1:* Swiss and German holiday on the day before the target day, German holiday, and the change of the day type (workday ↔ weekend/holiday) against D+1, because a holiday on D+1 makes the lag-24 starting point misleading;
+- *price shape of D+1:* mean, minimum, maximum and standard deviation of the known D+1 prices, the position of the lag-24 hour within that day, and the difference between the 168 h and 24 h lag;
+- *more price lags:* CH lag 48 h, AT and IT-North lag 24 h;
+- *same day type lag:* the price of the same hour on the most recent day of the same type (for a Monday the Friday instead of the Sunday).
+
+Some of these were left out in Step 3 as redundant (e.g. CH lag 48 h, AT lag 24 h, the weather of the neighbouring countries). Redundancy does not harm a tree model (Step 1); it only makes the importance harder to read. The selection of Steps 1–3 therefore defines the interpretable base model with 17 inputs, while the final XGBoost uses 58 inputs because they lower the validation error.
+
+- **XGBoost improves from 12.4 % to 10.5 %** (rMAE 0.68 → 0.59; 10.49 % when the nMAE is computed over all validation hours together, as in Goal 1). The largest gains come from the **calendar as plain numbers** (−0.8 percentage points) and the **extra inputs** (−0.6).
+- **The hyperparameter tuning itself changes little** (−0.16 percentage points; the five best of 18 combinations lie within 0.13 percentage points), and neither does the smaller learning rate (−0.12).
+- **The linear regression also improves** (14.7 % → 12.2 %), mostly from the median regression and the extra inputs, so the gap shrinks from 2.3 to 1.7 percentage points. XGBoost stays better in every fold.
+- The **final XGBoost** (58 inputs) is trained on the whole development period and evaluated once on the holdout in Section 5.
 
 ## Implementation
-*Make a reference to the notebook and scripts used for performing the data modeling. Sketch a diagram that contains all major tasks and notes for the corresponding implementation.*
 
 - Notebook to run the data modeling: [03_modeling.ipynb](notebooks/03_modeling.ipynb)
-- Reusable, modular code is outsourced to separate `.py` files: [src/data_modeling.py](src/data_modeling.py)
+- Reusable, modular code is outsourced to separate `.py` files: [src/data_modeling.py](src/data_modeling.py) (periods and folds, extra features of D+1, model factories, nMAE/rMAE, cross-validation, tuning grid, forward selection, importance, saving the model)
+- Figures: `figures/modeling`
 
 ---
 
@@ -618,7 +609,19 @@ To inspect which predictors drive each model—and whether both models rely on t
 *Interpret results in the light of the problem statement. Could you solve the problem? An important issue in the interpretation is practical applicability. Is your solution generalizable?*
 
 ## Limitations
-*Describe weaknesses of your approach or the underlying data.*
+
+### Weather forecast instead of production forecasts in MW (possible extension)
+
+**How the idea came up.** When preparing the forecasts we asked why the TSO forecasts for solar, wind and load cannot simply be used for D+2. The answer was timing: they are only published for the next day, in the evening of D+1. So we asked the next question: *is there no weather API that forecasts two days ahead?* There is, but it delivers **weather** (W/m², km/h, °C), not **production in megawatts**. The TSOs close this gap with their own models, which convert the weather forecast into solar, wind and load forecasts.
+
+**What the extension would do.** An intermediate model per country and quantity would learn to map the weather forecast plus the calendar (and a trend for new solar and wind capacity) to the measured production. From its output the **residual load** for D+2 could be computed (load − solar − wind). This is the quantity that physically sets the price via the merit order, and it was the strongest driver in the EDA.
+
+**Why it could be worth it.**
+- The price model would get a few physically meaningful inputs in MW instead of many raw weather series, and would no longer have to learn the detour *weather → production → price* by itself.
+- The growth of solar and wind capacity over the years would be handled in the intermediate model; for the price model the same wind speed would otherwise mean more production every year.
+- The intermediate model must be trained out-of-fold (each period estimated by a model that has not seen it), otherwise its estimates would be too good in training.
+
+**Why we leave it out for now.** We built a first version and tested it. It added a second model and about 25 minutes of computing time, and in a first test it was **not better** than giving the weather forecast directly to XGBoost. Wind two days ahead is hard to convert precisely (22–44 % error per country), and XGBoost already learns the relationship from the weather. The extension becomes interesting if the conversion improves, for example with installed capacity per region, curtailment information or better weather points for offshore wind.
 
 ---
 
