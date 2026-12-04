@@ -260,6 +260,46 @@ def importance(train: pd.DataFrame, cols: list[str], xgb_model: XGBRegressor) ->
     return out.sort_values("Rank XGBoost")
 
 
+def feature_group(col: str) -> str:
+    """Assign any base, test, or extra input column to a high-level predictor group."""
+    if col in ("Same day type lag", "Same day type minus lag24"):
+        return "Same-day-type lag"
+    if col in ("D+1 mean", "D+1 min", "D+1 max", "D+1 std", "lag24 minus D+1 mean", "lag168 minus lag24"):
+        return "Price shape of D+1"
+    if "lag" in col or col.startswith("CH mean"):
+        return "Price lags (CH & neighbours)"
+    if "Wind" in col:
+        return "Weather D+2: wind"
+    if "Radiation" in col:
+        return "Weather D+2: radiation"
+    if "Temperature" in col or "Precipitation" in col:
+        return "Weather D+2: temp & precip"
+    if col in ("Hour", "Weekday", "Month", "Weekend", "Day type change") or col in CYCLIC or col.startswith(("Weekday_", "Holiday")):
+        return "Calendar & holidays"
+    if "Gas" in col or "CO2" in col:
+        return "Fuels (gas & CO2)"
+    return "Hydro & nuclear"
+
+
+def permutation_mae_importance(model, train: pd.DataFrame, cols: list[str], n_repeats: int = 10,
+                               seed: int = 0) -> pd.Series:
+    """Increase in training MAE [EUR/MWh] when each feature is randomly permuted (matches L1 loss)."""
+    y = delta_target(train).to_numpy()
+    X = train[cols]
+    base_mae = float(np.abs(y - model.predict(X)).mean())
+    rng = np.random.default_rng(seed)
+    scores = {}
+    for col in cols:
+        diffs = []
+        arr = X[col].to_numpy()
+        for _ in range(n_repeats):
+            X_perm = X.copy()
+            X_perm[col] = rng.permutation(arr)
+            diffs.append(float(np.abs(y - model.predict(X_perm)).mean()) - base_mae)
+        scores[col] = float(np.mean(diffs))
+    return pd.Series(scores, name="Permutation ΔMAE [EUR/MWh]")
+
+
 def save_model(model: XGBRegressor, cols: list[str], params: dict, scores: dict, path: Path = MODEL_DIR) -> None:
     """Store the final model and its configuration for 04_evaluation.ipynb (not versioned)."""
     path.mkdir(parents=True, exist_ok=True)
