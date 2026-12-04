@@ -39,6 +39,8 @@ By the end of the semester, we aim to develop and validate a transparent analysi
 ### 3. Documentation & Expert Validation:
 We will finalize a comprehensive technical report and interactive demonstration by project completion, validating the usability and practical viability of our system through a dedicated presentation and review with the company Plan-E after the final discussion.
 
+---
+
 # 2. Data Understanding
 
 ## Data Sources
@@ -72,50 +74,63 @@ The notebook downloads exactly the data behind the two Energy-Charts views (cach
 
 ### Insights
 
-**Data coverage limits which production comparisons are meaningful.** The figure shows the share of non-missing values by Pronovo series and year, alongside missing price/volume values. Structural schema gaps are not zero production; the comparable generation analysis begins on 01.10.2022.
+**Date-range convention across Chapter 2:**
+- **From 2015** (`01`, `03`, `03b`, `05`): long-term price overview and seasonal profile plots keep the full history from 2015 to expose regime shifts (including the 2022–2023 energy crisis) and check robustness.
+- **From October 2022** (`08`; full years from 2023 in `07`): Pronovo generation series begin when the reporting schema became complete and comparable.
+- **From 2024** (`02`, `04`, `10`–`15`): current-regime price distribution, weekly pattern, autocorrelation, and driver plots are unified from 01.01.2024 to reflect today's solar-heavy market regime.
 
-![Coverage and missing values: Pronovo schema by year and missing price/volume counts](figures/eda/00_data_quality.png)
+#### Data coverage and missing values
 
+**Data coverage limits which production comparisons are meaningful.** The top heatmap shows the **percentage (`%`) of expected 15-minute Pronovo timestamps** available per series and calendar year (`2026` covers January–August only because of the one-month publication delay). Structural schema gaps before October 2022 are reporting changes, not zero production, so comparable generation analysis starts on 01.10.2022. The bottom timeline summarises coverage across both Energy-Charts datasets with integer missing counts: day-ahead **prices** are complete from 2015 to October 2026 (`0` missing out of `103'704` hours), day-ahead **volume** misses exactly `1` hour per year at the spring daylight-saving transition (`12` hours total), and **Pronovo** transitions from a partial schema (`2020–Sep 2022`) to a complete schema (`Oct 2022–Aug 2026`).
 
-The following relationships describe **already fixed day-ahead prices and subsequently measured production**, not real-time price setting. They are candidate signals for a future availability-aware forecasting study, not proof of predictive or causal performance. Price-only figures end on 30.10.2026; joint production/price figures end on 31.08.2026.
+![Pronovo availability in percent of expected 15-minute timestamps per calendar year and dataset coverage timeline with integer missing counts](figures/eda/00_data_quality.png)
 
-#### Yearly price levels shift substantially over time
+> **Note on interpretation:** The following relationships describe **already fixed day-ahead prices and subsequently measured production**, not real-time price setting. They serve as candidate signals for a future availability-aware forecasting study rather than proof of predictive or causal performance. Price-only figures end on 30.10.2026; joint production/price figures end on 31.08.2026.
 
-**Swiss day-ahead prices, 2015–30.10.2026.** Daily means and the 30-day mean highlight the 2022 price-regime break. Annual mean prices were **34.00–52.22 EUR/MWh in 2015–2020**, reached **281.65 in 2022**, and were **131.31 in Jan–Oct 2026** (partial year). The crisis year included **3'132 hours above 300 EUR/MWh**. These year-to-year changes are structural price-level shifts, not evidence of a repeating annual cycle. Evaluate models chronologically across regimes; the centered smoother is descriptive, not an available forecast feature.
+#### Yearly price levels and current-regime distribution
+
+**Swiss day-ahead prices, 2015–30.10.2026.** Rather than repeating a stable annual cycle, Swiss electricity prices moved through three distinct market regimes: a low, calm pre-crisis regime (annual means **34.00–52.22 EUR/MWh in 2015–2020**), the 2022 energy crisis (**281.65 EUR/MWh** mean with **3'132 hours above 300 EUR/MWh**), and a more volatile post-crisis regime (**131.31 EUR/MWh in Jan–Oct 2026**). Models must therefore be evaluated chronologically across regimes; the centred 30-day mean is purely descriptive and never available as a forecast feature.
 
 ![Full Swiss day-ahead price series: daily means and 30-day mean](figures/eda/01_price_over_time.png)
 
-**Hourly price distribution, last 24 months.** The untrimmed histogram includes **17'521 observations**, of which **542 hours had negative prices**. The full-series extremes were **−463.68 EUR/MWh (2026)** and **871.61 EUR/MWh (2022)**; the histogram window's maximum is **596.70 EUR/MWh**. These extreme prices are retained as market observations, not automatically treated as measurement errors.
+**Hourly price distribution, from 2024.** Unified with the other current-regime plots (`24'815` hours from 01.01.2024 to 30.10.2026, median **102.0 EUR/MWh**), the x-axis is trimmed to **−100 to +250 EUR/MWh** so the main distribution stays legible while keeping all extreme observations in the dataset (full range **−463.68 to +596.70 EUR/MWh**; `35` hours below −100 and `192` hours above +250). Two market mechanisms stand out:
+- **Negative prices (`< 0 EUR/MWh`, orange, `834` hours):** occur when high solar and wind output coincides with low demand and inflexible must-run generation, forcing producers to pay to stay online rather than incur higher ramp-down/restart costs.
+- **Small peak right at `0 EUR/MWh`:** reflects the economic curtailment floor of zero-marginal-cost renewables—many solar and wind plants bid at `0 EUR/MWh` (or lose market-premium support once prices turn negative), so they curtail output at zero rather than accepting negative prices.
 
-![Unclipped hourly Swiss price histogram for the last 24 months](figures/eda/02_price_distribution.png)
+![Hourly Swiss day-ahead price distribution from 2024, trimmed to -100 to +250 EUR/MWh with negative prices highlighted in orange](figures/eda/02_price_distribution.png)
 
 #### Daily, weekly and seasonal patterns
 
-**Seasonal daily profiles, 2015–2026.** Each line is the hourly **median**, and the shaded area is **P25–P75 (the middle 50%)**, not ±25% of the median or a confidence interval. Morning and evening peaks and a midday dip are consistent with expected demand and solar supply. The midday dip is especially clear on spring/summer weekends. Weekdays include holidays; the multi-year profiles mix price regimes, so not every weekday's minimum is at noon.
+**Seasonal daily profiles, 2015–2026.** Each solid line shows the **typical price** for that hour (the median: half of all observed hours were cheaper and half were more expensive). The shaded band shows the **middle half of all hours** (P25–P75: one quarter of hours fall below the band and one quarter above it), illustrating how widely prices typically spread around the median rather than a ±25% margin or a confidence interval. Across all seasons, prices peak in the morning and evening when demand is high and dip around midday when solar generation peaks—most sharply on spring and summer weekends. Weekdays include holidays and the multi-year sample spans multiple price regimes, so not every weekday's lowest hour is at noon.
 
 ![Seasonal hourly median price profiles with interquartile bands, split by weekday and weekend](figures/eda/03_daily_profiles_percentiles.png)
 
-**Sensitivity to 2022–2023.** Removing these high-price years preserves the main shape while reducing the mean winter IQR width from **75.29 to 45.64 EUR/MWh**. Without these years, weekend median prices at 14:00 are **12.93 in spring** and **18.21 in summer**. Weekday minima in this longer historical sample are still overnight, so “midday is always cheapest” would overstate the evidence. This comparison tests robustness; it does not justify discarding crisis years from training automatically.
+**Sensitivity to 2022–2023.** Excluding the 2022–2023 crisis years preserves the same morning/evening peaks and midday solar dip while substantially narrowing the typical spread (mean winter IQR width drops from **75.29 to 45.64 EUR/MWh**). Even without the crisis years, weekday minima in this 2015–2026 sample still occur overnight rather than at midday—only spring and summer weekends reach their lowest typical prices around 14:00 (**12.93** and **18.21 EUR/MWh**). This sensitivity check confirms that the intraday shape is robust, without automatically justifying dropping crisis years before checking the modelling regime.
 
 ![The same seasonal median and interquartile profiles excluding 2022 and 2023](figures/eda/03b_daily_profiles_percentiles_excl_2022_2023.png)
 
-**Price by weekday and season, since 2024.** Seasonal median lines and P25–P75 bands show the weekend discount, most pronounced in spring and summer. Across all seasons, the median is **107.99 EUR/MWh on Tuesday**, **94.92 on Saturday** and **87.08 on Sunday**. These are descriptive pooled comparisons, not a controlled estimate of demand effects. Weekday, season and their interaction are therefore candidate features.
+**Price by weekday and season, from 2024.** Prices stay relatively flat from Monday through Friday and drop on Saturday and Sunday, but the **weekend discount is much sharper in summer (and spring) than in winter**. In summer, lower weekend commercial and industrial demand coincides with abundant midday solar generation, pushing weekend prices sharply downward; in winter, heating demand keeps weekend load higher while solar output is minimal, so prices fall only modestly. Weekday, season, and their interaction are therefore strong candidate features for forecasting.
 
 ![Seasonal weekly price patterns with median lines and 25th–75th percentile bands](figures/eda/04_weekly_pattern.png)
 
-**Autocorrelation confirms daily and weekly repetition.** The hourly-price ACF since 2024 is **r = 0.847 at 24h**, **0.744 at 48h**, and **0.813 at 168h**, supporting the daily and weekly patterns above and motivating persistence baselines. In 2025, descriptive nMAE is **14.16% (24h)**, **19.29% (48h)** and **15.98% (168h)**; these are not issuance-aware D+2 backtest results. The ACF shown covers hourly lags only (up to 192h), so it does not test annual cycles; the notebook does not calculate PACF.
+**Autocorrelation confirms stable daily and weekly seasonality.** For hourly prices since 2024, autocorrelation repeats with a strong **24-hour daily cycle**: prices correlate closely with the same hour one day earlier (**r = 0.85** at lag 24 h), with recurring peaks at 48 h (**r = 0.74**), 72 h, and every subsequent 24 h. Across the week, the **peak envelope stays flat**—showing no upward or downward trend and confirming stable short-term periodicity. **Smaller bumps every 12 h** reflect the recurring morning and evening demand peaks, and the correlation **rises back at exactly one week (lag 168 h, r = 0.81)**, confirming the weekly pattern. This structure directly motivates the 24 h and 168 h persistence baselines (which reach descriptive nMAE values of **14.2 %** and **16.0 %** in 2025; not issuance-aware D+2 backtests). The ACF covers hourly lags up to 192 h only and does not test annual cycles; PACF is not computed in the notebook.
 
 ![Hourly Swiss price autocorrelation with daily, two-day and weekly lags highlighted](figures/eda/13_autocorrelation.png)
 
 #### Intraday spreads create opportunities, but most first-day information is public
 
-**Mean daily maximum-minus-minimum spread by month.** Annual mean daily spreads were **19.81–24.62 EUR/MWh in 2015–2020**, **61.61 in 2024**, **79.38 in 2025** and **110.47 in Jan–Oct 2026**. Negative-price hours increased from **9 in 2015** to **292 in 2024** and **303 in 2025**. This supports studying load shifting, not a guaranteed savings amount: the first delivery day's prices are already known, and battery constraints and retail tariffs reduce the usable margin. A second-day forecast must demonstrate **incremental** value over that known-price baseline.
+**Mean daily maximum-minus-minimum spread by month (2015–2026).** Intraday price swings have widened dramatically compared with the calm 2015–2020 market (**19.81–24.62 EUR/MWh** annual mean daily spread vs. **61.61 in 2024**, **79.38 in 2025**, and **110.47 in Jan–Oct 2026**), alongside a surge in negative-price hours (from **9 in 2015** to **~300/year in 2024–2025**). This points to growing gross arbitrage potential for battery scheduling, not guaranteed household savings: the first delivery day's prices are already published, and battery efficiency, power limits, and retail tariffs shrink the usable margin. A second-day forecast must therefore demonstrate **incremental** value over that known-price baseline.
 
 ![Monthly mean daily price spread in EUR per MWh](figures/eda/05_daily_spread.png)
 
 #### Seasonal generation and trade motivate a regional market view
 
-**Monthly production by source and the Swiss energy balance.** Individual producer lines make the mix readable without stacked areas. In the comparable period, monthly net trade ranges from **−4.04 TWh (export)** to **+1.93 TWh (import)**. Summer export and winter import patterns motivate including neighbouring markets; the balance alone does not establish their price effect.
+**Monthly production by source and the Swiss energy balance (from Oct 2022).** Plotting each source separately reveals distinct seasonal dynamics behind Switzerland's trade balance:
+- **Nuclear** shows recurring **summer dips** caused by scheduled maintenance and refuelling outages (and an extended dip in 2025).
+- **Hydropower** (run-of-river and reservoir) **peaks in summer** as alpine snowmelt and glacial melt increase river inflows and refill storage lakes.
+- **Photovoltaics** surge each summer and expand noticeably year-over-year.
+
+Together, high summer hydro and solar generation exceed domestic load, making Switzerland a **summer net exporter** (down to **−4.04 TWh/month**), whereas lower winter solar/run-of-river output and higher heating load make it a **winter net importer** (up to **+1.93 TWh/month**). This seasonal trade swing motivates including neighbouring European markets as predictors.
 
 ![Separate monthly production lines and the corresponding load and import/export balance](figures/eda/08_power_mix_month.png)
 
@@ -170,380 +185,164 @@ The entire set of visualizations can be found in `figures/eda`.
 # 3. Data Preparation
 
 - Notebook to run the data preparation: [02_data_preparation.ipynb](notebooks/02_data_preparation.ipynb)
-- Reusable, modular code is outsourced to separate `.py` files: [src/data_preparation.py](src/data_preparation.py)
+- Reusable code: [src/data_preparation.py](src/data_preparation.py)
 
-The data set is **hourly from 2024**. All sources are downloaded on the first run and cached under `data/raw/` (not versioned); if the hourly base file from `analysis/01_fetch_data.py` is missing, `load_hourly()` starts that download itself (~30 min, the Energy-Charts API throttles requests).
+The EDA (Section 2) relied on retrospective Pronovo generation data published with a one-month delay. For forecasting, all inputs must be available at forecast issuance time; data preparation therefore combines four hourly/daily/weekly sources cached under `data/raw/` (not versioned; `load_hourly()` downloads the base file automatically on the first run):
 
 | Source | Content | Resolution |
 |---|---|---|
-| Energy-Charts API (via `analysis/01_fetch_data.py`) | Day-ahead prices CH, DE, FR, IT-North, AT; actual generation and load; cross-border trade; TSO forecasts (comparison only) | hourly |
-| [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | Weather forecasts as issued 2 and 3 days before the target hour, for 35 points in CH, DE, FR, IT and AT (temperature, radiation, cloud cover, wind at 100 m, precipitation) | hourly, from 18.02.2024 |
-| [Energy-Charts – Filling level of storage lakes](https://www.energy-charts.info/charts/filling_level/chart.htm?l=en&c=CH) | Swiss reservoir filling level (SFOE), TWh per region | weekly, from 2000 |
-| [Energy-Charts – Spot market prices](https://www.energy-charts.info/charts/price_spot_market/chart.htm?l=en&c=DE) | Gas (THE) and CO₂ prices and the marginal cost of a gas plant (2 × gas + 0.4 × CO₂) | daily |
+| Energy-Charts API (via `analysis/01_fetch_data.py`) | Day-ahead prices CH, DE, FR, IT-North, AT; ENTSO-E actual generation and load; cross-border trade; TSO forecasts (comparison only) | hourly |
+| [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | Archived weather forecasts as issued 2 and 3 days before the target hour, for 35 points in CH, DE, FR, IT, and AT (temperature, radiation, cloud cover, wind at 100 m, precipitation) | hourly, from 18.02.2024 |
+| [Energy-Charts – Filling level of storage lakes](https://www.energy-charts.info/charts/filling_level/chart.htm?l=en&c=CH) | Swiss reservoir filling level (SFOE), TWh and anomaly vs. 2015–2023 weekly mean | weekly, from 2000 |
+| [Energy-Charts – Spot market prices](https://www.energy-charts.info/charts/price_spot_market/chart.htm?l=en&c=DE) | Gas (THE) and CO₂ prices and gas-plant marginal cost (`2 × gas + 0.4 × CO₂`) | daily |
 
-**Why the period was shortened from 2015 to 2024.** Prices are available from 2015 (Section 2), but a model only learns well from a period that resembles the situation it will forecast. Neither earlier phase does:
+**Training period: from 2024.** Although prices exist from 2015 (see [Swiss day-ahead prices 2015–2026](figures/eda/01_price_over_time.png)), earlier years do not match today's market:
 
-| Period | Mean price | Spread (std) | Lowest / highest price | Negative hours per year | Suitable for training? |
+| Period | Mean price | Spread (std) | Min / max price | Negative hours/year | Suitable for training? |
 |---|---|---|---|---|---|
-| 2015–2020 | 34–52 EUR/MWh | 12–20 | −60 / 180 EUR/MWh | 5–75 | no: too calm |
-| 2021–2023 | 107–282 EUR/MWh | 40–128 | −143 / 872 EUR/MWh | 1–76 | no: crisis |
-| 2024–2025 | 76–102 EUR/MWh | 39–41 | −428 / 318 EUR/MWh | ~300 | yes |
+| 2015–2020 | 34–52 EUR/MWh | 12–20 | −60 / 180 EUR/MWh | 5–75 | no (too calm, pre-solar) |
+| 2021–2023 | 107–282 EUR/MWh | 40–128 | −143 / 872 EUR/MWh | 1–76 | no (energy crisis) |
+| 2024–2025 | 76–102 EUR/MWh | 39–41 | −428 / 318 EUR/MWh | ~300 | yes (current regime) |
 
-- **2015–2020 is too calm.** Prices were low and stable, with hardly any negative hours. Since then, solar has grown strongly: negative prices now occur in around 300 hours a year, and the midday dips in summer are much deeper. A model trained on these years would learn a market that no longer exists and would underestimate today's swings.
-- **2021–2023 is too extreme.** The energy crisis (gas shortage, French nuclear outages) drove the average to 282 EUR/MWh in 2022, with spikes up to 872 EUR/MWh. These prices were driven by an exceptional situation, not by the weather and demand patterns we want to learn. They would dominate the training and pull every forecast upwards.
-- **From 2024** the market has settled at a new normal: a moderate price level with many negative hours and strong solar effects. This is the regime the model will forecast. The Pronovo schema has also been comparable only since October 2022 (Section 2), and archived weather forecasts for D+2 only exist from 2024.
-
-The price is still not stable within this period (the level rises from 2024 to 2026), which is why the model predicts the change against the previous day rather than the price level (see *Target* below).
-
-**What is new compared with the EDA.** The EDA (Section 2) worked with two sources only: the Swiss day-ahead price and the Pronovo generation data. Pronovo is published with a one-month delay and can therefore only explain prices in hindsight. For a forecast we need inputs that exist on the day the forecast is issued, so the preparation replaces and extends the EDA data:
-
-| | EDA (`01_data_understanding`) | Data preparation (`02_data_preparation`) |
-|---|---|---|
-| Period | prices from 2015, generation from 2020 | hourly from 2024 (December 2023 as lead-in for the lags) |
-| Prices | Switzerland | Switzerland and the four neighbours DE, FR, IT-North, AT |
-| Generation and load | Pronovo, Switzerland, one-month delay | ENTSO-E actuals for five countries, available within hours (used with a 72 h lag) |
-| Weather ahead | measured weather (descriptive) | archived **weather forecasts for D+2** for five countries (see below) |
-| Hydro | hydro generation (Pronovo) | **reservoir filling level** and its deviation from a normal year |
-| Fuels | — | **gas and CO₂ price**, marginal cost of a gas plant |
-| Calendar | hour, weekday, season (descriptive) | hour, month (as sine/cosine), weekend, Swiss and German holidays |
-
-**Result.** The notebook collects everything in one table, the variable **`candidates`**: one row per hour (index in UTC), the 46 candidate predictors and the two targets (price and price change against the previous day). It is saved as **`data/processed/candidates_d2.csv`** (24,648 hours × 48 columns) and is the input for the modelling in `03_modeling.ipynb`, so the downloads do not have to be repeated. Like all data it lies under `data/` and is not versioned; running the notebook recreates it.
-
-**The two new sources at a glance.**
-- **Why this figure:** The reservoir level and the gas and CO₂ prices are new compared with the EDA. Before they become candidates, we check whether they look plausible and in which form they belong in the model.
-- **What we want to analyse:**
-  - Left: does the reservoir level follow the same curve every year? If so, the level itself carries little information, only its **deviation from the usual level** of the same week.
-  - Right: does the Swiss price follow the cost of a gas plant, as the merit order suggests (the most expensive plant still needed sets the price)?
-
-![Swiss reservoir level per year against the 2015–2023 range, and Swiss price against the marginal cost of a gas plant](figures/data_preparation/01_new_sources.png)
-
-- **What we see:** The reservoir level follows the same curve every year: it is drawn down in winter and refilled by the snowmelt, with its low in April and its high in September. In early 2024 the lakes were about 10 percentage points fuller than usual and prices were low (76 EUR/MWh on average in 2024). From 2025 they were 3–12 points emptier than usual while prices rose (102 EUR/MWh in 2025, 128 EUR/MWh in 2026). This deviation becomes the candidate **reservoir level anomaly**. The marginal cost of a gas plant runs parallel to the Swiss monthly price, because gas plants in the neighbouring countries set the price in many hours. It explains the price **level** over months, not the swings within a day.
+2015–2020 understates today's solar-driven swings and negative prices, while 2021–2023 is dominated by the gas and nuclear crisis. Starting in 2024 matches the current regime and aligns with the availability of archived Open-Meteo D+2 weather forecasts; the trade-off is a shorter ~2.8-year history requiring strict chronological validation and regularisation. Plausibility checks for the new reservoir and fuel series are documented in [02_data_preparation.ipynb](notebooks/02_data_preparation.ipynb) (Section 1.1).
 
 ## Features
 
-### Forecast situation: why we use weather forecasts for D+2
+### Forecast situation: why we use archived D+2 weather forecasts
 
-**The situation.** The Swiss day-ahead auction takes place every day around 12:00 for the following day. After the auction on day **D**, the 24 prices of **D+1** are known. Our model adds the **second day D+2**, so that an energy management system can plan 48 hours ahead (24 h known + 24 h forecast). Every feature must therefore contain only what is known on day D at 12:00. Prices are used with a lag of at least 24 h, actual generation with 72 h, gas and CO₂ with the value of day D, and the reservoir level with a delay of 7 days.
+After the Swiss day-ahead auction around 12:00 on day **D**, all 24 prices of **D+1** are known. Our model forecasts **D+2** so an EMS can plan 48 hours ahead (24 h known + 24 h forecast). Every input must therefore be known on day D at 12:00: prices use a lag ≥ 24 h, ENTSO-E actuals 72 h, gas/CO₂ day D, and reservoir levels 7 days.
 
-**The problem.** Solar, wind and load are among the most important price drivers (residual load, Section 2). Transmission system operators (TSOs) publish forecasts for them, but only for the *next* day:
+Transmission system operators (TSOs) publish solar, wind, and load forecasts only for the *next* day—too late for D+2:
 
 ```
 Day D,   ~12:00   auction → prices for D+1 known → we forecast D+2
 Day D+1, ~18:00   TSO forecast for D+2 is published   ← too late for us
 ```
 
-A model trained with these TSO forecasts would use information from the future. It would look better in the test than it could ever be in operation.
-
-**The solution: the weather forecast goes into the model directly.** Weather forecasts reach 7–16 days ahead, so they exist on day D for D+2. For each country (CH, DE, FR, IT, AT) we take the forecast temperature, solar radiation and wind speed at 100 m (hub height), averaged over several points. The price model learns by itself that, for example, strong wind in northern Germany lowers the price.
-
-**Why archived forecasts and not measured weather?** For training we need the forecasts *as they were issued at the time*, including their errors. With measured weather, the model would know the weather of D+2 perfectly during training. It would rely on it too much and look better in the test than in operation, where only a forecast is available, and wind two days ahead can be quite wrong. A normal weather API only returns the current forecast. Open-Meteo, however, archives past model runs ("previous runs"), from 20.01.2024 (wind at 100 m from 18.02.2024). We download them for 35 points in CH, DE, FR, IT and AT. For each hour of D+2 we take the run that was already published at 12:00 on day D: for the early hours the run from two days before, otherwise the run from three days before.
-
-**Does the weather forecast describe the production?**
-- **Why this figure:** The weather forecast replaces the TSO's production forecast. We check how well it matches the actual production, using German wind, the largest single driver of price swings.
-- **What we want to analyse:** Does the production rise with the forecast wind speed, and how wide is the spread? Does the forecast for D+2 follow the large swings of a week?
+Using TSO forecasts would leak future information. Instead, we feed **archived weather forecasts** from Open-Meteo ("previous runs") directly into the price model: for each hour of D+2 we select the run already published at 12:00 on day D (2 days ahead for early UTC hours, 3 days ahead otherwise). Using archived forecasts rather than measured weather preserves realistic two-day-ahead forecast errors during training. As the check for German wind confirms (ρ = +0.89), the D+2 wind forecast tracks the large multi-day swings that move Swiss prices:
 
 ![German wind production against the wind forecast for D+2, and an example week](figures/data_preparation/02_weather_forecast_d2.png)
 
-- **What we see:** The production rises clearly with the forecast wind speed (ρ +0.89). Below about 10 km/h it stays close to zero, above that it rises almost evenly. The spread is wide: the same wind speed leads to different production, because of forecast errors two days ahead, curtailment and new turbines over time. In the example week the forecast follows the large changes between windy and calm days, and these changes are what moves the price. The weather forecast therefore carries most of the information a production forecast in MW would have.
+### Target: price change against the previous day
 
-**Direct comparison.** A first XGBoost model (training 18.02.2024–30.09.2025, test from 01.10.2025, otherwise the same predictors; see *Target* below) shows what the weather forecast is worth (figure in Section 4):
+Rather than predicting the price level directly, the model predicts the **24 h price change** (`price − CH lag 24h`); the final forecast is `CH lag 24h + predicted change`. Because the price level rises in 2026 (~131 EUR/MWh in Jan–Oct 2026) above most training values, tree models predicting raw levels cannot extrapolate and systematically under-forecast; a 24 h change stays in a comparable range across years (at the trade-off of carrying yesterday's anomalies into the anchor). For the same reason, weather forecasts are also included as 24 h change features (`Δ`).
 
-| Variant | Available on day D? | nMAE in test |
-|---|---|---|
-| Naive: price of the previous day | yes | 14.4 % |
-| **Without** forecasts for D+2 | yes | 13.3 % |
-| **With the weather forecast** (selected: temperature CH, radiation CH, wind DE) | yes | **11.8 %** |
-| With the weather forecast of all countries (all 15 series) | yes | 11.5 % |
-| With the TSO forecast, i.e. pretending D+1 were D+2 | **no** | 11.2 % |
+### Candidate predictors and feature selection
 
-Even without any forecast for D+2 the model beats the naive forecast (13.3 % vs 14.4 %). The weather forecast lowers the error to **11.8 %**, which recovers most of the gain the TSO forecast would bring. With all 15 weather series the error drops slightly further (11.5 %); `03_modeling` checks which additional series are worth it (for example French wind). Pretending that the TSO forecast for D+1 were already known for D+2 gives 11.2 %. That number would be too optimistic and could not be reached in operation.
+Based on domain knowledge and Section 2, we assembled **46 candidate predictors** in nine groups (saved as `data/processed/candidates_d2.csv`, 24,648 hours × 48 columns). To obtain a compact, interpretable base feature set before modelling, we screened the 46 candidates in three steps (full per-predictor tables, relevance charts, and the 11 dropped-predictor diagnostic panels are in [02_data_preparation.ipynb](notebooks/02_data_preparation.ipynb), Sections 2–6):
 
-### Target: the change against the previous day
+1. **Multicorrelation (Spearman ρ):** identifies redundant blocks using rank correlation so extreme spikes (−464 EUR/MWh) and curved merit-order relationships do not distort screening (Pearson remains a supplementary diagnostic for the linear reference model).
+2. **Relevance (Spearman ρ & mutual information):** ranks each candidate against price level and Δ-price, using mutual information to capture non-monotonic effects such as time of day.
+3. **Hierarchical clustering (`1 − |ρ|`, threshold `|ρ| ≥ 0.8`):** keeps one highest-relevance representative per redundant cluster, drops variables with `|ρ| ≤ 0.06`, excludes unavailable same-hour neighbour prices, and marks 9 weak or slow signals as *"test in model"*.
 
-The model does not predict the price level directly, but its **change against the previous day** (price − CH lag 24 h); the forecast is yesterday's price plus the predicted change. The price level rises during the test period (about 128 EUR/MWh in 2026) above almost all training values. Tree models cannot extrapolate beyond the range they were trained on and would systematically forecast too low. A change, however, stays in a similar range across years.
+![Multicorrelation matrix of the 46 candidates and the two targets](figures/data_preparation/03_multicorrelation.png)
 
-For the same reason, the weather forecasts are also used as **change features** (Δ = value for D+2 minus value 24 h earlier). *More wind than yesterday* explains a falling price better than *a lot of wind*. This approach already brought the error of the existing D+1 pipeline in `analysis/` below 10 %.
+The matrix shows tightly coupled price lags (ρ 0.71–0.90), near-identical temperature and radiation across all five countries (ρ 0.93–0.98), country-specific wind (ρ 0.06–0.47), and interchangeable gas price vs. gas-plant marginal cost (ρ 0.98). Together, Steps 1–3 reduce the 46 candidates to **14 kept predictors**—plus the 24 h changes (`Δ`) of the three kept weather forecasts, yielding **17 inputs for the base model**—and **9 candidates to test in modelling**:
 
-### Overview of all 46 candidate predictors
-
-*Type* states which values a predictor takes, and *available as* states the delay with which it is known at 12:00 on day D:
-- **continuous:** any number with a unit;
-- **binary:** only 0 or 1;
-- **cyclic:** sine or cosine between −1 and 1;
-- **percent / percentage points:** a share, or a deviation from that share.
-
-**Why sine and cosine?** As a plain number from 0 to 23, 23:00 and 00:00 would be far apart although they are neighbours. Placed on a circle, with sine and cosine together, they lie next to each other. The same holds for December and January.
-
-The table only describes the candidates. Which of them the model uses is derived in Section 4 from the correlation matrix, the relevance and the clusters (see *Selected predictors for XGBoost*).
-
-| # | Predictor (column in the CSV) | Type | Unit | Meaning | Available as |
-|---|---|---|---|---|---|
-| 1 | `CH lag 24h` | continuous | EUR/MWh | Swiss price in the same hour on the previous day (D+1, already known) | lag 24 h |
-| 2 | `CH lag 48h` | continuous | EUR/MWh | Swiss price in the same hour two days earlier | lag 48 h |
-| 3 | `CH lag 168h` | continuous | EUR/MWh | Swiss price in the same hour one week earlier (same weekday) | lag 168 h |
-| 4 | `CH mean previous day` | continuous | EUR/MWh | daily mean of the Swiss price on the previous day | day D+1 |
-| 5 | `CH mean 7 days` | continuous | EUR/MWh | mean of the last 7 daily means: current price level | up to D+1 |
-| 6 | `DE lag 24h` | continuous | EUR/MWh | German/Luxembourg price, same hour, previous day | lag 24 h |
-| 7 | `FR lag 24h` | continuous | EUR/MWh | French price, same hour, previous day | lag 24 h |
-| 8 | `IT-North lag 24h` | continuous | EUR/MWh | North Italian price, same hour, previous day | lag 24 h |
-| 9 | `AT lag 24h` | continuous | EUR/MWh | Austrian price, same hour, previous day | lag 24 h |
-| 10 | `DE same hour*` | continuous | EUR/MWh | German price in the same hour (comparison only) | not available |
-| 11 | `FR same hour*` | continuous | EUR/MWh | French price in the same hour (comparison only) | not available |
-| 12 | `IT-North same hour*` | continuous | EUR/MWh | North Italian price in the same hour (comparison only) | not available |
-| 13 | `AT same hour*` | continuous | EUR/MWh | Austrian price in the same hour (comparison only) | not available |
-| 14 | `Temperature CH (D+2)` | continuous | °C | forecast air temperature for D+2, mean of 5 Swiss cities (drives consumption: heating, cooling) | forecast of day D |
-| 15 | `Radiation CH (D+2)` | continuous | W/m² | forecast solar radiation for D+2, mean of 5 Swiss cities (drives solar production) | forecast of day D |
-| 16 | `Wind 100m CH (D+2)` | continuous | km/h | forecast wind speed at 100 m (hub height), mean of 5 Swiss points | forecast of day D |
-| 17 | `Precipitation 7 days CH` | continuous | mm | precipitation of the last 7 days (inflow to rivers and lakes) | forecast of day D |
-| 18 | `Temperature DE (D+2)` | continuous | °C | forecast air temperature Germany, mean of 9 points | forecast of day D |
-| 19 | `Radiation DE (D+2)` | continuous | W/m² | forecast solar radiation Germany, mean of 9 points | forecast of day D |
-| 20 | `Wind 100m DE (D+2)` | continuous | km/h | forecast wind speed at 100 m Germany, mean of 9 points (incl. North Sea) | forecast of day D |
-| 21 | `Temperature FR (D+2)` | continuous | °C | forecast air temperature France, mean of 8 points | forecast of day D |
-| 22 | `Radiation FR (D+2)` | continuous | W/m² | forecast solar radiation France, mean of 8 points | forecast of day D |
-| 23 | `Wind 100m FR (D+2)` | continuous | km/h | forecast wind speed at 100 m France, mean of 8 points | forecast of day D |
-| 24 | `Temperature IT (D+2)` | continuous | °C | forecast air temperature Italy, mean of 8 points | forecast of day D |
-| 25 | `Radiation IT (D+2)` | continuous | W/m² | forecast solar radiation Italy, mean of 8 points | forecast of day D |
-| 26 | `Wind 100m IT (D+2)` | continuous | km/h | forecast wind speed at 100 m Italy, mean of 8 points | forecast of day D |
-| 27 | `Temperature AT (D+2)` | continuous | °C | forecast air temperature Austria, mean of 5 points | forecast of day D |
-| 28 | `Radiation AT (D+2)` | continuous | W/m² | forecast solar radiation Austria, mean of 5 points | forecast of day D |
-| 29 | `Wind 100m AT (D+2)` | continuous | km/h | forecast wind speed at 100 m Austria, mean of 5 points | forecast of day D |
-| 30 | `Reservoir level %` | percent | 0–100 % | filling level of the Swiss storage lakes in % of capacity (SFOE) | lag 7 days |
-| 31 | `Reservoir level anomaly` | percentage points | ± pp | filling level minus the 2015–2023 mean of the same week: positive = more water than usual | lag 7 days |
-| 32 | `Run-of-river actual (lag 72h)` | continuous | MW | measured run-of-river production CH, 3 days earlier | lag 72 h |
-| 33 | `Storage hydro actual (lag 72h)` | continuous | MW | measured storage-hydro production CH, 3 days earlier | lag 72 h |
-| 34 | `Nuclear CH actual (lag 72h)` | continuous | MW | measured Swiss nuclear production, 3 days earlier; drops during outages and revisions (e.g. Gösgen 2025) | lag 72 h |
-| 35 | `Nuclear FR actual (lag 72h)` | continuous | MW | measured French nuclear production, 3 days earlier | lag 72 h |
-| 36 | `Net import CH actual (lag 72h)` | continuous | GW | Swiss imports minus exports, 3 days earlier (+ = import) | lag 72 h |
-| 37 | `Gas price THE` | continuous | EUR/MWh | natural gas price at the THE hub (daily) | day D |
-| 38 | `CO2 price EU` | continuous | EUR/t | price of an EU CO₂ allowance (auction, daily) | day D |
-| 39 | `Gas plant marginal cost` | continuous | EUR/MWh | 2 × gas + 0.4 × CO₂: cost of one MWh from a gas plant | day D |
-| 40 | `Hour sin` | cyclic | −1…1 | hour of the day on a circle (sine); 23:00 lies next to 00:00 | calendar |
-| 41 | `Hour cos` | cyclic | −1…1 | hour of the day on a circle (cosine); unique together with sine | calendar |
-| 42 | `Weekend` | binary | 0/1 | 1 on Saturday and Sunday | calendar |
-| 43 | `Holiday CH` | binary | 0/1 | 1 on public holidays in the canton of Zurich | calendar |
-| 44 | `Holiday DE` | binary | 0/1 | 1 on nationwide German public holidays | calendar |
-| 45 | `Month sin` | cyclic | −1…1 | month on a circle (sine); December lies next to January | calendar |
-| 46 | `Month cos` | cyclic | −1…1 | month on a circle (cosine) | calendar |
+| Group | Candidates | Why it is a candidate | Selection result (Steps 1–3) |
+|---|---|---|---|
+| Swiss price lags | 5 | Strong 24 h and 168 h autocorrelation (Section 2) | **Keep 3:** `CH lag 24h`, `CH lag 168h`, `CH mean 7 days` · Redundant (2): `CH lag 48h`, `CH mean previous day` |
+| Neighbour prices (lag 24 h) | 4 | Tight market coupling with DE, FR, IT-North, AT | **Test in model (2):** `DE lag 24h`, `FR lag 24h` · Redundant (2): `AT lag 24h`, `IT-North lag 24h` |
+| Neighbour prices (same hour*) | 4 | Coupling benchmark only | **Not available (4):** fixed simultaneously in the auction, unknown at forecast time |
+| Swiss weather D+2 | 4 | Heating/cooling, solar output, wind, hydro inflow | **Keep 2:** `Temperature CH`, `Radiation CH` (each with `Δ`) · **Test (1):** `Precipitation 7 days CH` · Drop (1): `Wind 100m CH` (`\|ρ\| ≤ 0.06`) |
+| Weather abroad D+2 | 12 | Regional solar/wind/load move European merit order | **Keep 1:** `Wind 100m DE` (with `Δ`, ρ −0.15 with Δ-price) · **Test (1):** `Wind 100m FR` · Redundant (8): Temp & Rad DE/FR/IT/AT · Drop (2): Wind IT/AT |
+| Hydro | 4 | Swiss hydropower backbone and seasonal scarcity | **Keep 1:** `Reservoir level anomaly` (ρ −0.59) · **Test (1):** `Run-of-river actual (lag 72h)` · Drop (2): raw `Reservoir level %` (pure season), `Storage hydro actual` (follows price) |
+| Nuclear & trade | 3 | Outages (e.g. Gösgen 2025) and cross-border flows | **Test in model (3):** `Nuclear CH`, `Nuclear FR`, `Net import CH` (all lag 72 h; slow signals) |
+| Fuels | 3 | Gas plants often set the marginal price | **Keep 1:** `Gas plant marginal cost` (ρ +0.57) · **Test (1):** `CO2 price EU` · Redundant (1): `Gas price THE` (ρ 0.98) |
+| Calendar | 7 | Daily, weekly, seasonal, and holiday effects | **Keep 6:** `Hour sin/cos`, `Weekend` (ρ −0.34 with Δ-price), `Holiday CH`, `Month sin/cos` · Redundant (1): `Holiday DE` (22/28 shared) |
 
 ### Missing values
 
-1. **Lead-in from 2023.** The lags would be empty in the first days of 2024: the 168 h lag needs the week before, and the actuals with a 72 h lag need the last days of 2023. December 2023 is therefore loaded as a lead-in for prices, actual generation and trade, and the lags are computed from it.
-2. **Short gaps** (up to 7 days in a row) are filled with the value of the **same hour on the previous day**, or of the **previous week** if that is missing as well. This matches the daily and weekly structure of the market (autocorrelation, Section 2). This fills 30 hours of French nuclear data and 2 hours of the neighbouring prices.
-3. **Not filled:** the block from 01.01. to 17.02.2024 in the weather forecasts. Open-Meteo has no archived forecasts for it, and for 2023 none at all, so a value from the previous day would be invented. The modelling data set therefore starts on **18.02.2024**.
-
-The price itself has no gaps, and the targets are never filled.
+1. **Lead-in from December 2023:** loaded for prices, actual generation, and trade so 72 h and 168 h lags are populated from 01.01.2024.
+2. **Short gaps (≤ 7 days):** filled from the same hour on the previous day (or previous week), matching market periodicity (fills 30 h of French nuclear and 2 h of neighbour prices).
+3. **Not filled:** 01.01.–17.02.2024, where Open-Meteo lacks archived 100 m wind forecasts. The modelling dataset therefore starts on **18.02.2024**. Target prices have no gaps and are never imputed.
 
 
 ---
 
 # 4. Data Modeling
 
-> ⚠️ **Deliverable - 03.12.2026:** Summarize the data modeling approach.
-
 ## Concept
 
-### Starting point: 46 candidate predictors
+Starting from the 17 base inputs selected in Section 3, modelling follows a linear progression strictly within the development period (`18.02.2024 ? 31.10.2025`), leaving the 12-month test holdout untouched for Section 5. We first establish a leak-free chronological validation split and benchmark naive baselines, purely additive Multiple Linear Regression, and XGBoost in a first run. We then run a structured second-run optimisation on the validation folds, analyse variable importance on the final models, and conclude which model is best suited for D+2 price forecasting.
 
-We collected every input that, according to the EDA and to how the electricity market works, could influence the Swiss price **and** is known on day D at 12:00. This gives 46 candidates in nine groups:
+### Validation strategy
 
-| Group | Count | Why it is a candidate |
+Because hourly electricity prices are strongly autocorrelated and shift across regimes, random splitting would leak future information. We use a strict three-way chronological split over `18.02.2024 ? 30.10.2026`:
+
+| Split | Period | Purpose |
 |---|---|---|
-| Swiss price lags | 5 | The autocorrelation (Section 2) peaks at 24 h and 168 h: tomorrow resembles today and last week |
-| Neighbouring prices, lag 24 h | 4 | Switzerland is tightly coupled to DE, FR, IT and AT and often takes over their price |
-| Neighbouring prices, same hour* | 4 | Comparison only: they show how close the coupling is, but are unknown at forecast time |
-| Swiss weather forecast for D+2 | 4 | Temperature (heating, cooling), radiation (solar), wind, and precipitation (inflow to rivers and lakes) |
-| Weather forecast for D+2 abroad | 12 | Temperature, radiation and wind for DE, FR, IT and AT: the price is mostly set abroad, where solar and wind decide whether gas plants are needed |
-| Hydro | 4 | Hydropower is the backbone of Swiss production; scarce water raises prices |
-| Nuclear and trade | 3 | Outages such as Gösgen in 2025 and French nuclear availability shift the supply |
-| Fuels | 3 | Gas plants often set the marginal price (merit order) |
-| Calendar | 7 | Daily and weekly pattern, weekend and holidays (the lowest price, −464 EUR/MWh, fell on 2 May 2026, the Saturday after the 1 May holiday) |
+| **Development (expanding-window CV)** | `18.02.2024 ? 31.10.2025` (14,655 h) | Initial 12-month training window (`02/2024 ? 01/2025`) expanding across five chronological validation folds (Feb?Mar, Apr?May, Jun?Jul, Aug?Sep, Oct 2025), respecting the day-D 12:00 cutoff. Used for all comparisons, feature selection, and tuning. |
+| **Test holdout (untouched)** | `01.11.2025 ? 30.10.2026` (12 months) | Final out-of-sample evaluation across one complete seasonal cycle (Goal 1), evaluated once in `04_evaluation.ipynb`. |
 
-Many of these candidates measure almost the same thing, and some have no relationship with the price at all. We reduced them in three steps.
+Expanding-window CV tests every decision across multiple seasons without touching the holdout; because only ~9 months of validation folds remain after the initial year, we report both **nMAE** and **rMAE** (relative to 168 h persistence; Lago et al., 2021).
 
-### Step 1: Multicorrelation matrix, comparing the predictors with each other
+### Models and consolidated comparison
 
-- **Why this figure:** 46 candidates are too many, and many probably measure the same thing, for example the prices of the neighbouring countries or the temperature in five countries. Two predictors that rise and fall together carry the same information. A tree model does not break because of that, but the importance is split randomly between them, which makes the model harder to explain. Superfluous inputs also only add noise.
-- **What we want to analyse:** Blocks of strongly related predictors away from the diagonal, from which one representative is enough. The top two rows (the targets) give a first impression of relevance.
-- **Method:** **Spearman rank correlation ρ** between all 46 candidates and the two targets. Blue means the two rise together, red means one rises while the other falls; the darker, the stronger. Values with |ρ| ≥ 0.7 are labelled.
+We choose **XGBoost** (gradient-boosted decision trees) as our primary model and keep a **purely additive Multiple Linear Regression** (no manual polynomials or interactions) as a transparent reference benchmark. XGBoost natively captures merit-order thresholds, feature interactions (e.g., solar ? midday ? summer), and price spikes, and?unlike classical OLS inference?makes no uncorrelated-error assumptions (chronological splitting still guards against leakage); its main trade-off is lower direct interpretability and the inability to extrapolate raw levels (addressed via the 24 h change target). Classical time-series models (ARIMA/SARIMAX) are excluded because the series combines multiple seasonalities (24 h, 168 h, annual), regime breaks, extreme spikes, and non-linear external drivers.
 
-**Why Spearman instead of Pearson?** Pearson measures how well the points lie on a *straight line* and uses the actual values. Spearman first replaces every value by its *rank* and only measures whether B rises when A rises.
-1. **Price spikes:** the Swiss price ranges from −464 to +872 EUR/MWh around a median of about 100. In Pearson a single hour at −464 counts with its full distance; in Spearman it is just rank 1.
-2. **Curved relationships:** residual load → price follows the merit order (flat, then steep once gas plants are needed), and wind speed → wind power is not a straight line either. Pearson underestimates such relationships; Spearman captures them fully as long as they move in one direction.
-3. **It matches the model:** XGBoost splits the data at thresholds, so it only uses the *order* of the values, which is exactly what Spearman measures.
+All configurations evaluated on the five validation folds are summarised in one table:
 
-From 2024 the difference is mostly small (previous-day price: Pearson 0.84, Spearman 0.88), because there are only a few extreme hours. Where the relationship is curved, it is larger (radiation and hour of the day: Pearson −0.68, Spearman −0.81). Spearman remains the safer choice, so that no single spike decides the selection.
+| Configuration | Inputs | Loss / estimator | Key settings | Val. nMAE | Val. rMAE | Daily nMAE SD |
+|---|---:|---|---|---:|---:|---:|
+| Naive: training mean price | 0 | Constant mean | Expanding training mean | 33.3 % | 2.11 | 15.5 % |
+| Naive: previous-day price (`CH lag 24h`) | 1 | Persistence | Yesterday's price | 17.1 % | 0.95 | 14.0 % |
+| Linear regression ? **first run (base)** | 17 | OLS (L2) | Purely additive, sin/cos calendar | 14.7 % | 0.81 | 9.2 % |
+| Linear regression ? **second run (final)** | 65 | Median reg. (L1) | Weekday dummies + 3 test + 39 extra inputs | 12.2 % | 0.67 | ? |
+| XGBoost ? **first run (base, L2)** | 17 | Squared error (L2) | Depth 5, leaf 50, 600 trees, lr 0.03 | 13.1 % | 0.72 | 8.1 % |
+| XGBoost ? **first run (base, L1)** | 17 | Absolute error (L1) | Depth 5, leaf 50, 600 trees, lr 0.03 | 12.5 % | 0.69 | 8.4 % |
+| **XGBoost ? second run (final)** | **60** | **Absolute error (L1)** | **Plain calendar, depth 8, leaf 20, 1200 trees, lr 0.015** | **10.5 %** | **0.58** | **?** |
 
-Neither of the two can capture effects that are not monotonic. The price is high in the morning, low at midday and high again in the evening, so the hour of the day appears weak (ρ ≈ 0.1) although it matters. That is why Step 2 adds mutual information.
+### First run: value of D+2 weather forecasts and baseline comparison
 
-![Multicorrelation matrix of the 46 candidates and the two targets](figures/data_preparation/03_multicorrelation.png)
+Before tuning, we verify on the five validation folds whether archived D+2 weather forecasts add value and how XGBoost compares against purely additive linear regression on the exact same 17 base inputs:
 
-**What we see:**
-- **Prices form one large block.** The Swiss lags and the neighbouring prices are strongly related (ρ 0.71–0.90); AT lag 24 h and CH lag 24 h are almost interchangeable (0.90).
-- **Temperature and radiation are almost identical across all five countries** (ρ 0.93–0.98). The weather in central Europe is large-scale; one series per quantity is enough.
-- **Wind differs by country** (ρ 0.06–0.47 between countries). North Sea wind in Germany is a different signal from wind in the Alps.
-- **Gas price and gas-plant marginal cost** are practically the same series (0.98).
-- **Some predictors are partly the season or the time of day in disguise:** the raw reservoir level follows the month (−0.93), temperature the month (−0.85), and radiation the hour of the day (−0.81).
-- **German and Swiss holidays** largely coincide (0.88).
+![Pretest: value of the weather forecast and comparison of naive baselines, purely additive linear regression, and XGBoost](figures/modeling/01_pretest.png)
 
-### Step 2: Relevance for the target
+- **D+2 weather forecasts pay off:** Even without D+2 forecasts, XGBoost beats previous-day persistence (`14.0 %` vs. `17.1 %`). Adding the three selected weather forecasts lowers validation nMAE to **`12.5 %`** (all 15 weather series: `12.2 %`), recovering nearly half the gap to an unavailable TSO next-day forecast (`10.4 %`, shown only as an unattainable reference).
+- **XGBoost vs. Linear Regression:** On the same 17 inputs, untuned XGBoost with L1/MAE loss outperforms purely additive OLS by **2.3 percentage points** (`12.5 %` vs. `14.7 %`) and wins in every fold. L1 loss also beats L2 (`13.1 %`) because squared-error splits over-react to price spikes.
 
-- **Why this figure:** Step 1 shows which predictors are redundant, but not which ones matter for the price. Here every candidate is compared with the targets on its own.
-- **What we want to analyse:** Which candidates relate to the price *level*, which to the *change* against the previous day, and which to neither? A model that corrects yesterday's price needs different inputs than one that predicts the level.
-- **Method:** each candidate against the price (Spearman ρ), against the price change (Spearman ρ), and against the price as mutual information, which also captures non-monotonic effects such as the hour of the day.
+### Second run: step-by-step optimisation on the validation folds
 
-![Relevance of every candidate: correlation with price and price change, mutual information](figures/data_preparation/04_relevance.png)
+Starting from the 17-input base models, both XGBoost and Linear Regression are offered fair, model-appropriate improvements in six sequential steps. A step is kept only if it reduces mean validation nMAE:
 
-**What we see:**
-- **Strongest available signals:** the Swiss price of the previous day (ρ 0.88) and of the previous week (0.85).
-- **Next in line:**
-  - the reservoir level relative to normal (−0.59): less water than usual → higher prices;
-  - the gas-plant marginal cost (0.57);
-  - temperature and radiation (both about −0.3): warm and sunny → more solar and less heating → cheaper.
-- **The change against the previous day** is explained by other predictors:
-  - the weekend (−0.34);
-  - German wind (−0.15): more wind than yesterday makes the price cheaper. On the price *level*, wind has no effect (−0.01).
+![Second run: steps decided on the validation folds and error per fold](figures/modeling/02_second_run.png)
 
-  Slow variables such as gas and the reservoir level are ≈ 0 here, because they barely change from one day to the next.
-- **No relationship:** wind in CH, IT and AT, reservoir generation and the raw reservoir level (|ρ| ≤ 0.06).
-- **The same-hour neighbouring prices** are the strongest signal of all (AT 0.90), but they are fixed in the same auction and unknown at forecast time. Forecasting them would be the same task as forecasting the Swiss price.
-- **Caution with slow variables:** over our 2.8 years, the reservoir level, gas price and Swiss nuclear power act almost like a date stamp. Mutual information therefore overrates them (e.g. the raw reservoir level has MI 0.62 although ρ ≈ 0.06). Whether they really help is decided in the model test.
+| Step | XGBoost inputs | XGBoost nMAE | LR inputs | LR nMAE |
+|---|---:|---:|---:|---:|
+| First run (base model) | 17 | 12.5 % | 17 | 14.7 % |
+| 1 Calendar: plain numbers (XGB) / weekday dummies (LR) | 16 | **11.6 %** | 23 | 14.6 % |
+| 2 Loss: L2 check (XGB, not kept) / median regression L1 (LR) | 16 | 12.2 % (not kept) | 23 | **13.4 %** |
+| 3 Tuning: depth 8, min. leaf 20, 300 trees (XGB only) | 16 | 11.4 % | 23 | ? |
+| 4 Forward selection of 9 *"test in model"* candidates | 21 | 11.2 % (5 kept) | 26 | 13.3 % (3 kept) |
+| 5 Extra D+1 & multi-country weather block (+39 columns) | 60 | **10.6 %** | 65 | **12.2 %** |
+| 6 Smaller learning rate: 0.015 with 1200 trees (XGB only) | 60 | **10.5 %** | 65 | ? |
+| **Final second run (rMAE)** | **60** | **10.5 % (0.58)** | **65** | **12.2 % (0.67)** |
 
-### Step 3: Clusters, keeping one predictor per group
+**Why previously excluded predictors were reintroduced (and how the final model reaches 60 inputs):**
+The feature screening in Section 3 deliberately produced a minimal, non-redundant **17-input base model** (`14` predictors + `3` weather `?`) so baseline comparisons and early diagnostics stayed clean. In Step 1, replacing the four cyclic sin/cos features with three plain integers (`Hour`, `Weekday`, `Month`) gives `16` inputs (?0.9 pp, because trees split directly on hours and weekdays). Step 4 adds 5 of the 9 *"test in model"* candidates (`DE lag 24h`, `CO2 price EU`, `Nuclear CH`, `Nuclear FR`, `Run-of-river`) ? `21` inputs. Step 5 then adds **39 extra inputs** known at day D 12:00 ? **`60` inputs** total: (i) newly engineered D+1 context (D+1 price mean/min/max/std, holiday on D+1, workday?weekend transition, and *same-day-type lag*, e.g. Friday instead of Sunday for Monday), plus (ii) previously excluded redundant neighbours and weather series (`CH lag 48h`, `AT`/`IT-North lag 24h`, all 5 countries' weather + `?`). While redundant features were omitted from the base model to simplify screening, redundancy does not harm regularised gradient-boosted trees?and offering them back in Step 5 lowered validation nMAE by another **0.6 percentage points** (for LR, Step 5 similarly brought `26 ? 65` inputs and ?1.0 pp). Hyperparameter tuning itself contributed only ?0.18 pp (the top 5 of 18 grid settings lie within 0.13 pp).
 
-Hierarchical clustering with the distance 1 − |ρ| groups candidates with |ρ| ≥ 0.8. In each group we keep the one with the highest relevance. Together with Steps 1 and 2, this gives the following decision:
+### Variable importance of the final models
 
-| Decision | Count | Predictors |
-|---|---|---|
-| **keep** | 14 | CH lag 24 h and 168 h, CH 7-day mean; temperature CH, radiation CH and wind DE for D+2; gas-plant marginal cost; reservoir level anomaly; hour (sin/cos), weekend, Swiss holiday, month (sin/cos) |
-| **shorten**: redundant, one representative is enough | 14 | CH lag 48 h, AT lag 24 h, IT-North lag 24 h, CH previous-day mean, gas price, holiday DE; temperature and radiation for DE, FR, IT and AT (8) |
-| **drop**: no relationship | 5 | wind CH, IT and AT for D+2, reservoir generation, raw reservoir level |
-| **not available** | 4 | same-hour neighbouring prices |
-| **test in the model** | 9 | DE and FR lag 24 h, wind FR for D+2, CO₂ price, nuclear CH/FR, run-of-river, net import, 7-day precipitation. These are weak or slow signals and are kept only if they lower the error on a later test period |
+To see which predictors actually drive the **final** models?XGBoost (60 inputs) and median regression (65 inputs), both fitted on the full development period (`02/2024 ? 10/2025`)?we plot the top 12 individual inputs and the summed importance across all predictor groups. For XGBoost we use normalized **`total_gain` (%)**; for the final median regression we use **permutation `?MAE` (EUR/MWh, 10 repeats)**, which matches its L1 loss directly and avoids the collinearity collapse of drop-one `?R?` when derived difference features are present (the 17-input base-model ranking is kept in `03_modeling.ipynb` for reference).
 
-### Why each of the 19 candidates is left out
+![Variable importance of the final models: top 12 predictors and group-level sums for final XGBoost and final linear regression](figures/modeling/03_variable_importance.png)
 
-- **Why this figure:** The tables say *that* a candidate is left out. The figure shows for each one *why*, so the decision can be checked by eye.
-- **What we want to analyse:**
-  - **Redundant (blue):** the candidate against its kept representative. If the points lie on a narrow diagonal, it measures the same thing and adds no new information.
-  - **No relationship (red):** the candidate against the Swiss price. A shapeless cloud with ρ ≈ 0 means that the price is distributed the same at high and low values.
-  - **Wind per country (bars):** ρ with the price and with the price change, to show which wind is kept.
+- **Core drivers align across both final models:** price lags, the D+1 / same-day-type price structure, calendar/day-type indicators, and D+2 weather (especially German wind and solar radiation) dominate both models, while slow fuel (`1.8 %` / `0.02`) and hydro/nuclear (`1.4 %` / `0.01`) series play a secondary role.
+- **How the final models differ from each other (and from the base model):** In the 17-input base model, `CH lag 24h`, `Weekend`, and `CH lag 168h` were the top three for both models. Once the second-run features are added, XGBoost shifts its top two splits directly to the engineered differences **`Same day type minus lag24`** (`24.0 %`) and **`lag168 minus lag24`** (`13.8 %`)?together with `D+1` price shape accounting for **46.9 %** of total gain?followed by **D+2 wind** (`13.6 %`, led by `? Wind 100m DE` at `7.3 %`). Final median regression continues to place the largest weight on raw lags (`CH lag 24h`, `CH lag 168h`), `Weekend`, and weekday dummies alongside `Same day type minus lag24` and `Radiation CH (D+2)`.
 
-  Darker areas mean more hours. The temperature and radiation of the four neighbours share one panel each.
+### Conclusion
 
-![Candidates left out: redundant to a kept predictor or without relationship to the price](figures/data_preparation/05_dropped_predictors.png)
-
-**What we see, panel by panel. Redundant (blue), shortened to one representative:**
-1. **CH lag 48 h vs CH lag 24 h (ρ 0.88).** The points lie on the diagonal: the price two days ago adds little to yesterday's price. The autocorrelation confirms this; 48 h (0.74) is lower than both 24 h and 168 h.
-2. **AT lag 24 h vs CH lag 24 h (ρ 0.90).** Austria and Switzerland are so closely coupled that yesterday's Austrian price is almost the Swiss one.
-3. **IT-North lag 24 h vs CH lag 24 h (ρ 0.80).** It is also close, but with a wider cloud: when Italy is expensive, the Swiss price follows only partly. Still mostly the same information.
-4. **CH previous-day mean vs CH 7-day mean (ρ 0.89).** Both describe the current price level. The 7-day mean is steadier, and yesterday is already covered by the 24 h lag.
-5. **Gas price vs gas-plant marginal cost (ρ 0.98).** The points form an almost perfect line, because the marginal cost is computed from the gas price (2 × gas + 0.4 × CO₂). We keep the marginal cost, because it also includes CO₂ and has the unit of the electricity price.
-6. **Temperature DE/FR/IT/AT vs temperature CH (ρ 0.96–0.98).** A broad but straight band: a warm day in Switzerland is a warm day in the neighbouring countries. The Swiss series represents them all.
-7. **Radiation DE/FR/IT/AT vs radiation CH (ρ 0.96–0.98).** The same for the sun. The cloud is wider than for temperature, because clouds are more local, but the ranks still match.
-8. **Wind CH, IT and AT (bars).** Only German wind relates to the price change (ρ −0.15), French wind weakly (−0.07) and is tested in the model. Wind in Switzerland, Italy and Austria shows |ρ| ≤ 0.06 for both targets; these countries have little wind power (Switzerland about 18 MW on average).
-
-**No relationship with the price (red), dropped:**
-
-9. **Reservoir generation 72 h earlier (ρ +0.03).** Storage plants run *because* the price is high (they adapt to it), not the other way round. Three days later this says nothing about the price.
-10. **Raw reservoir level (ρ +0.06).** The vertical stripes are the weeks of the year: the level only describes the season (ρ −0.93 with the month). Its **deviation from a normal year** is kept instead (ρ −0.59).
-
-**Redundant, shown as a table (both are 0 or 1):**
-
-11. **Holiday DE vs holiday CH (ρ 0.88).** Of 28 holidays, 22 are shared; only 3 are German-only and 3 Swiss-only.
-
-These are pairwise statistics. A tree model can still exploit interactions, for example solar matters only around midday. The list is the starting point for `03_modeling`, where the groups are added step by step and evaluated on a later test period.
-
-### Selected predictors for XGBoost
-
-The three steps and the panels above give the following decision for each of the 46 candidates. This list is the input for `03_modeling.ipynb`: the 14 kept predictors form the base model, and the 9 candidates marked "test in model" are added step by step and kept only if they lower the error on a later test period.
-
-| # | Predictor | Decision | Reason |
-|---|---|---|---|
-| 1 | `CH lag 24h` | **keep** | strongest available signal (ρ 0.88), representative of the price cluster |
-| 2 | `CH lag 48h` | redundant | same as CH lag 24 h (ρ 0.88), lower autocorrelation |
-| 3 | `CH lag 168h` | **keep** | weekly pattern, second-strongest signal (ρ 0.85) |
-| 4 | `CH mean previous day` | redundant | same as CH 7-day mean (ρ 0.89) |
-| 5 | `CH mean 7 days` | **keep** | current price level |
-| 6 | `DE lag 24h` | test in model | in the price cluster, but may add neighbouring information |
-| 7 | `FR lag 24h` | test in model | in the price cluster, but may add neighbouring information |
-| 8 | `IT-North lag 24h` | redundant | same as CH lag 24 h (ρ 0.80) |
-| 9 | `AT lag 24h` | redundant | same as CH lag 24 h (ρ 0.90) |
-| 10–13 | `DE/FR/IT-North/AT same hour*` | not available | fixed in the same auction, unknown at forecast time |
-| 14 | `Temperature CH (D+2)` | **keep** | representative of the temperature cluster (ρ −0.3 with price) |
-| 15 | `Radiation CH (D+2)` | **keep** | representative of the radiation cluster (ρ −0.3 with price) |
-| 16 | `Wind 100m CH (D+2)` | drop | no relationship (\|ρ\| ≤ 0.06) |
-| 17 | `Precipitation 7 days CH` | test in model | weak, slow signal |
-| 18, 21, 24, 27 | `Temperature DE/FR/IT/AT (D+2)` | redundant | same as temperature CH (ρ 0.96–0.98) |
-| 19, 22, 25, 28 | `Radiation DE/FR/IT/AT (D+2)` | redundant | same as radiation CH (ρ 0.96–0.98) |
-| 20 | `Wind 100m DE (D+2)` | **keep** | strongest wind signal for the price change (ρ −0.15) |
-| 23 | `Wind 100m FR (D+2)` | test in model | weak signal for the price change (ρ −0.07) |
-| 26, 29 | `Wind 100m IT/AT (D+2)` | drop | no relationship (\|ρ\| ≤ 0.06) |
-| 30 | `Reservoir level %` | drop | only describes the season (ρ −0.93 with the month), ρ +0.06 with price |
-| 31 | `Reservoir level anomaly` | **keep** | strong level signal (ρ −0.59) |
-| 32 | `Run-of-river actual (lag 72h)` | test in model | weak, slow signal |
-| 33 | `Storage hydro actual (lag 72h)` | drop | no relationship (ρ +0.03), follows the price instead of driving it |
-| 34 | `Nuclear CH actual (lag 72h)` | test in model | slow signal, acts partly as a date stamp |
-| 35 | `Nuclear FR actual (lag 72h)` | test in model | slow signal |
-| 36 | `Net import CH actual (lag 72h)` | test in model | weak signal |
-| 37 | `Gas price THE` | redundant | same as gas-plant marginal cost (ρ 0.98) |
-| 38 | `CO2 price EU` | test in model | slow signal, partly contained in the marginal cost |
-| 39 | `Gas plant marginal cost` | **keep** | price level via the merit order (ρ 0.57) |
-| 40, 41 | `Hour sin`, `Hour cos` | **keep** | daily pattern (non-monotonic, visible in mutual information) |
-| 42 | `Weekend` | **keep** | strongest signal for the price change (ρ −0.34) |
-| 43 | `Holiday CH` | **keep** | holiday effect, representative of the holiday pair |
-| 44 | `Holiday DE` | redundant | same as holiday CH (ρ 0.88) |
-| 45, 46 | `Month sin`, `Month cos` | **keep** | seasonal pattern |
-
-### Model choice: XGBoost
-
-Based on these findings, we chose **XGBoost** (gradient-boosted decision trees).
-
-**Why not a classical time-series model (ARIMA, SARIMA, SARIMAX)?** These models describe a series by its own past with fixed parameters. Our series breaks the assumptions they rely on:
-- **The series is not stable.** The price level changes sharply between years (the 2022 crisis; from 76 EUR/MWh in 2024 to 128 EUR/MWh in 2026), and the market switched to 15-minute products on 01.10.2025. SARIMA assumes that the structure of the series stays the same after differencing.
-- **It has several seasonalities at once:** the day (24 h), the week (168 h) and the year. SARIMA handles one seasonal period well; several make it slow and unstable.
-- **Extreme values.** Negative prices down to −464 EUR/MWh and spikes up to 872 EUR/MWh distort a linear model with normally distributed errors.
-- **Many external drivers with non-linear effects.** SARIMAX can include external variables, but only *linearly*. The effect of wind on the price depends on whether gas plants are needed (merit order), and a holiday has a different effect at midday than in the evening.
-
-**Why not multiple linear regression?** It is simple and easy to explain, and it serves as our baseline. It assumes, however, that every predictor adds a fixed amount to the price, independently of all others. That does not match how the market works: more demand hardly matters while hydro and nuclear cover it, and becomes expensive once gas plants are needed. Solar lowers the price only at midday, and only in summer. A linear model can only represent such thresholds and interactions with many hand-made extra terms.
-
-**XGBoost vs random forest.** Both combine many decision trees, which handle thresholds, interactions and extreme values naturally:
-- A **random forest** grows hundreds of *independent* trees on random parts of the data and averages them (bagging). It is robust, but each tree learns the same thing; small, systematic effects are smoothed out by the averaging.
-- **XGBoost** grows the trees *one after another*. Each new tree learns the error that the previous trees still make (boosting). The model therefore keeps improving where it is still wrong, for example in evening hours or at negative prices. With a learning rate and regularisation it does not chase every outlier. XGBoost also handles missing values natively and is fast.
-
-**Pretest.**
-- **Why this figure:** The selection so far rests on correlations. Before the actual modelling we check two decisions on a separate test period: whether the archived weather forecasts are worth the effort, and which type of model fits.
-- **What we want to analyse:** Left, how much the error drops with the weather forecast compared with no forecast and with the (unavailable) TSO forecast. Right, how linear regression, random forest and XGBoost compare with the same predictors (kept ones including the weather forecast).
-
-![Pretest: value of the weather forecast and comparison of linear regression, random forest and XGBoost](figures/data_preparation/06_pretest.png)
-
-| Model | nMAE in test |
-|---|---|
-| Naive: price of the previous day | 14.4 % |
-| Multiple linear regression | 12.0 % |
-| Random forest | 12.0 % |
-| **XGBoost** | **11.8 %** |
-
-- **What we see:** XGBoost is slightly ahead of both the random forest and the linear regression. The margin is small in this untuned comparison. The linear regression does surprisingly well because the target is the change against the previous day: the lags already provide the price level, and only a correction is left to learn. The tree models are expected to gain more from tuning and from the interactions above. The actual modelling, with tuning and the step-by-step selection of the "test in the model" candidates, follows in `03_modeling.ipynb`, with linear regression and random forest kept as reference models.
-
-### Possible extension: converting the weather into solar, wind and load
-
-**How the idea came up.** When preparing the forecasts we asked why the TSO forecasts for solar, wind and load cannot simply be used for D+2. The answer was timing: they are only published for the next day, in the evening of D+1. So we asked the next question: *is there no weather API that forecasts two days ahead?* There is, but it delivers **weather** (W/m², km/h, °C), not **production in megawatts**. The TSOs close this gap with their own models, which convert the weather forecast into solar, wind and load forecasts.
-
-**What the extension would do.** An intermediate model per country and quantity would learn to map the weather forecast plus the calendar (and a trend for new solar and wind capacity) to the measured production. From its output the **residual load** for D+2 could be computed (load − solar − wind). This is the quantity that physically sets the price via the merit order, and it was the strongest driver in the EDA.
-
-**Why it could be worth it.**
-- The price model would get a few physically meaningful inputs in MW instead of many raw weather series, and would no longer have to learn the detour *weather → production → price* by itself.
-- The growth of solar and wind capacity over the years would be handled in the intermediate model; for the price model the same wind speed would otherwise mean more production every year.
-- The intermediate model must be trained out-of-fold (each period estimated by a model that has not seen it), otherwise its estimates would be too good in training.
-
-**Why we leave it out for now.** We built a first version and tested it. It added a second model and about 25 minutes of computing time, and in the pretest it was **not better** than giving the weather forecast directly to XGBoost (12.3 % vs 11.8 % nMAE). Wind two days ahead is hard to convert precisely (22–44 % error per country), and XGBoost already learns the relationship from the weather. The extension becomes interesting if the conversion improves, for example with installed capacity per region, curtailment information or better weather points for offshore wind.
+- **Best-suited model:** **XGBoost (60 inputs, L1/MAE loss)** is the best model for D+2 Swiss day-ahead price forecasting. It achieves a mean validation nMAE of **10.5 %** (**10.41 %** pooled across all validation hours; **rMAE = 0.58**), outperforming previous-day persistence by **6.6 percentage points** (`17.1 %`) and the final median linear regression by **1.8 percentage points** (`12.2 %`, `rMAE = 0.67`), winning in every single validation fold.
+- **Why XGBoost wins:** Its advantage comes primarily from feature representation and non-linear interactions (plain calendar splits, same-day-type and D+1 price-shape context, and multi-country D+2 wind/solar forecasts), rather than heavy hyperparameter tuning.
+- **Standing against Goal 1:** On the development validation folds, validation nMAE (`10.41 %` pooled) sits just above our `< 10 %` target while `rMAE = 0.58` is right at the state-of-the-art benchmark (`? 0.57`). The final XGBoost model (trained on the full development period) and the final median linear regression reference are saved for a single, unbiased out-of-sample evaluation on the untouched 12-month holdout (`01.11.2025 ? 30.10.2026`) in Section 5.
 
 ## Implementation
-*Make a reference to the notebook and scripts used for performing the data modeling. Sketch a diagram that contains all major tasks and notes for the corresponding implementation.*
 
 - Notebook to run the data modeling: [03_modeling.ipynb](notebooks/03_modeling.ipynb)
-- Reusable, modular code is outsourced to separate `.py` files: [src/data_modeling.py](src/data_modeling.py)
-
+- Reusable code: [src/data_modeling.py](src/data_modeling.py) (periods and folds, D+1 extra features, model factories, nMAE/rMAE, CV, tuning grid, forward selection, importance, model persistence)
+- Figures: `figures/modeling`
+---
 
 # 5. Evaluation
 
@@ -561,7 +360,19 @@ Based on these findings, we chose **XGBoost** (gradient-boosted decision trees).
 *Interpret results in the light of the problem statement. Could you solve the problem? An important issue in the interpretation is practical applicability. Is your solution generalizable?*
 
 ## Limitations
-*Describe weaknesses of your approach or the underlying data.*
+
+### Weather forecast instead of production forecasts in MW (possible extension)
+
+**How the idea came up.** When preparing the forecasts we asked why the TSO forecasts for solar, wind and load cannot simply be used for D+2. The answer was timing: they are only published for the next day, in the evening of D+1. So we asked the next question: *is there no weather API that forecasts two days ahead?* There is, but it delivers **weather** (W/m², km/h, °C), not **production in megawatts**. The TSOs close this gap with their own models, which convert the weather forecast into solar, wind and load forecasts.
+
+**What the extension would do.** An intermediate model per country and quantity would learn to map the weather forecast plus the calendar (and a trend for new solar and wind capacity) to the measured production. From its output the **residual load** for D+2 could be computed (load − solar − wind). This is the quantity that physically sets the price via the merit order, and it was the strongest driver in the EDA.
+
+**Why it could be worth it.**
+- The price model would get a few physically meaningful inputs in MW instead of many raw weather series, and would no longer have to learn the detour *weather → production → price* by itself.
+- The growth of solar and wind capacity over the years would be handled in the intermediate model; for the price model the same wind speed would otherwise mean more production every year.
+- The intermediate model must be trained out-of-fold (each period estimated by a model that has not seen it), otherwise its estimates would be too good in training.
+
+**Why we leave it out for now.** We built a first version and tested it. It added a second model and about 25 minutes of computing time, and in a first test it was **not better** than giving the weather forecast directly to XGBoost. Wind two days ahead is hard to convert precisely (22–44 % error per country), and XGBoost already learns the relationship from the weather. The extension becomes interesting if the conversion improves, for example with installed capacity per region, curtailment information or better weather points for offshore wind.
 
 ---
 
