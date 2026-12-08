@@ -12,8 +12,8 @@ labels:
       environment: production
 images:
   - name: ghcr.io/aaron04648/ai-ems-web
-    newTag: 6fdf42ff0ed215a3605ed2ffbb084b2cb868fae3
+    newTag: 9cd15c23e8f7cba9596ba151e9262c4b7c469b24
   - name: ghcr.io/aaron04648/ai-ems-fetcher
-    newTag: 6fdf42ff0ed215a3605ed2ffbb084b2cb868fae3
+    newTag: 9cd15c23e8f7cba9596ba151e9262c4b7c469b24
   - name: ghcr.io/aaron04648/ai-ems-api
-    newTag: 6fdf42ff0ed215a3605ed2ffbb084b2cb868fae3
+    newTag: 9cd15c23e8f7cba9596ba151e9262c4b7c469b24
