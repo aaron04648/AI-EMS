@@ -7,7 +7,7 @@
 
 | Name | Major task |
 |--------|------------|
-| Aaron Stupf |  Calculator   |
+| Aaron Stupf |  Modeling   |
 | Sebastian Lischer |  Analysis |
 
 
