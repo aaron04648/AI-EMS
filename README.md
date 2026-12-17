@@ -18,7 +18,7 @@
 > 
 
 ### Pitch
-Dynamic electricity tariffs are coming to Switzerland across most utilities, though they are currently only available in select regions like Zurich via EKZ. Our primary focus is analyzing European market factors to demystify these price swings. Building on this analysis, we forecast the Swiss day-ahead price for the day after tomorrow, so that a home battery or other flexible consumers can plan 48 hours instead of 24 hours ahead and shift their consumption into the cheapest hours. This lowers the household's electricity costs and moves consumption into hours with less fossil electricity, which makes dynamic tariffs, batteries and solar power more attractive.
+Dynamic electricity tariffs are coming to Switzerland across most utilities, though they are currently only available in select regions like Zurich via EKZ. Our primary focus is analyzing European market factors to demystify these price swings. Building on this analysis, we forecast the Swiss day-ahead price for the day after tomorrow, so that an electric car or other flexible consumers can plan 48 hours instead of 24 hours ahead and shift their consumption into the cheapest hours. This lowers the household's electricity costs and moves consumption into hours with less fossil electricity, which makes dynamic tariffs, batteries and solar power more attractive.
 
 ---
 
@@ -34,16 +34,18 @@ As Swiss utilities increasingly adopt dynamic 15-minute electricity tariffs, mos
 Identify which factors drive the Swiss day-ahead price (demand, solar and wind, hydropower, neighbouring markets, fuel prices, calendar) and present them so that non-experts can follow. Success: the main drivers are identified in the data analysis and confirmed by the model (variable importance).
 
 ### 2. Forecast the price of the second day (D+2)
-After the daily auction on day D the prices of the next day (D+1) are known. We forecast the hourly prices of the day after (D+2), using only information that is available on day D at 12:00. Success is measured by a normalized Mean Absolute Error (nMAE = MAE / mean absolute price) of under 10%, evaluated on a holdout of 12 months (one full seasonal cycle).
+After the daily auction on day D the prices of the next day (D+1) are known. Our goal is to forecast the hourly prices of the day after (D+2) using only information available by noon on day D. Section 5 describes where the backtest falls short of this timing requirement. The target is a normalized Mean Absolute Error (nMAE = MAE / mean absolute price) under 10% over 12 months. The available holdout covers all four seasons but ends one day short of a full year.
 
 **Why 10%?** A naive forecast ("same hour last week") reaches an nMAE of 14–25% per year (avg. 17.6%), depending on how strongly prices fluctuate ([analysis/06_target_value.py](analysis/06_target_value.py)). Good models reduce this error to 38–68% of the naive one (relative MAE, rMAE; Lago et al., 2021). At average volatility, nMAE < 10% therefore corresponds to rMAE ≈ 0.57. We report the rMAE alongside the nMAE so that results stay comparable between calm and volatile periods.
 
 ### 3. Less fossil electricity and lower costs by shifting consumption (sustainability)
-By the end of the semester we show, for the whole 12-month test year, that a household which shifts **5 kWh of flexible consumption per day** (e.g. charging an electric car, running a heat pump or charging a battery) into the 4 hours our D+2 forecast marks as cheapest
+By the end of the semester we test whether, over the 364-day holdout, a household which shifts **5 kWh of flexible consumption per day** (e.g. charging an electric car, heating water with a heat pump or charging a battery) into the 4 hours our D+2 forecast marks as cheapest
 - **(a)** draws this electricity at times with at least **5 percentage points less fossil generation** (coal, gas, oil) in the coupled region CH, DE, FR, IT and AT than on average, and
 - **(b)** pays at least **25 % less** for this energy than at the day's average price.
 
-This way the forecast helps the climate and the household's budget at the same time: saving money is the incentive that makes households actually shift their consumption.
+5 kWh per day is realistic for a household with an electric car (a commuter needs about 6–7 kWh per day) or a home battery; without them, dishwasher, washing machine and water heater together reach only about 4 kWh per day.
+
+This way the forecast helps the climate and the household's budget at the same time: saving money is the incentive that makes households actually shift their consumption. The savings also make dynamic tariffs, home batteries and solar panels more lucrative: a household that can use cheap hours earns its investment back faster, which can motivate more people to install PV and expand renewable generation.
 
 ---
 
@@ -174,7 +176,7 @@ The entire set of visualizations can be found in `figures/eda`.
 - Notebook to run the data preparation: [02_data_preparation.ipynb](notebooks/02_data_preparation.ipynb)
 - Reusable, modular code is outsourced to separate `.py` files: [src/data_preparation.py](src/data_preparation.py)
 
-**What we did:** We built one hourly table from 2024 that contains 46 candidate predictors and the target, using only information that is known when the forecast is made. **Why:** the EDA sources explain the price only in hindsight; a real forecast needs inputs that exist on the day it is issued.
+**What we did:** We built an hourly table from 2024 with 46 candidate predictors and the target. We distinguish inputs assumed available at forecast time from those used only for comparison. **Why:** the EDA sources explain the price only in hindsight; a real forecast needs inputs that exist on the day it is issued.
 
 All sources are downloaded on the first run and cached under `data/raw/` (not versioned); if the hourly base file from `analysis/01_fetch_data.py` is missing, `load_hourly()` starts that download itself (~30 min, the Energy-Charts API throttles requests).
 
@@ -201,7 +203,7 @@ All sources are downloaded on the first run and cached under `data/raw/` (not ve
 
 ### Forecast situation: why we use weather forecasts for D+2
 
-The Swiss auction takes place every day around 12:00 for the next day. After the auction on day **D**, the prices of **D+1** are known; our model forecasts the **second day D+2**, so that an energy management system can plan 48 hours ahead. Every input may therefore only contain what is known on day D at 12:00 (prices with a lag of at least 24 h, measured generation with 72 h, gas and CO₂ of day D, reservoir level 7 days old).
+The backtest assumes the **D+1** prices are available after the auction around noon on day **D**. We forecast **D+2** using price lags of at least 24 hours, measured generation lagged by 72 hours, daily gas and CO₂ prices for D and reservoir levels at least seven days old. Section 5 explains two limits of this timing assumption.
 
 **The problem:** the grid operators' (TSO) forecasts for solar, wind and load come too late:
 
@@ -226,7 +228,7 @@ The model predicts **how much the price changes compared with the previous day**
 
 ### Candidate predictors
 
-We collected every input that, according to the EDA and to how the electricity market works, could influence the Swiss price **and** is known on day D at 12:00:
+We grouped potential price drivers identified from the EDA and market structure by their role and assumed availability:
 
 | Group | Count | Why it is a candidate |
 |---|---|---|
@@ -254,7 +256,7 @@ Hour and month are encoded as sine and cosine, so that 23:00 lies next to 00:00 
 
 ## Concept
 
-**What we did:** We reduced the 46 candidates to a compact set of predictors, split the data chronologically, compared XGBoost with a linear regression and naive forecasts in a pretest, checked which predictors each model relies on, and then improved both models. **Why:** a model that is harder to explain is only worth it if it is clearly better than simple alternatives, and every decision must be made without looking at the final test year. All comparisons use the development period (`18.02.2024 – 31.10.2025`); the test year is left for Section 5.
+**What we did:** We screened 46 candidates, then compared XGBoost with linear regression and naive forecasts, examined variable importance and improved both models. **Why:** a model that is harder to explain is only worth it if it clearly outperforms simpler alternatives. The initial screening used the full candidate table. Model fitting, validation and tuning used only the development period (`18.02.2024 – 31.10.2025`).
 
 ### Step 1: Multicorrelation matrix, comparing the predictors with each other
 
@@ -321,10 +323,10 @@ Prices depend strongly on the previous days, so a random split would let the mod
 
 | Split | Period | Purpose |
 |---|---|---|
-| **Train + Validation (expanding-window CV)** | `18.02.2024 – 31.10.2025` (~20.4 months) | All model decisions. The first 12 months are used for training; the model is then tested on five following 1–2-month folds (Feb–Mar, Apr–May, Jun–Jul, Aug–Sep, Oct 2025), each time trained on everything before. |
-| **Test holdout** | `01.11.2025 – 30.10.2026` (12 months) | Final evaluation over one full year (Goal 2). Never used for any decision; evaluated once in `04_evaluation.ipynb`. |
+| **Train + Validation (expanding-window CV)** | `18.02.2024 – 31.10.2025` (~20.4 months) | Model comparison, tuning and selection of additional inputs on five folds (Feb–Mar, Apr–May, Jun–Jul, Aug–Sep, Oct 2025), each time training on all earlier development data. |
+| **Test holdout** | `01.11.2025 – 30.10.2026` (364 days, 8,736 hours) | Final evaluation in `04_evaluation.ipynb` (Goal 2). Excluded from fitting and tuning, but included in the initial predictor screening. |
 
-**Trade-off:** keeping a full year for the test leaves only ~8–9 months of validation folds, so validation results vary more between seasons.
+**Trade-off:** reserving nearly a year for the test leaves only ~8–9 months of validation folds, so validation results vary more between seasons.
 
 ### Model choice: XGBoost
 
@@ -383,17 +385,17 @@ After the pretest both models were improved step by step on the same validation 
 - Reusable, modular code is outsourced to separate `.py` files: [src/evaluation.py](src/evaluation.py)
 - All visualizations can be found in `figures/eval`.
 
-**What we did:** We evaluated the final XGBoost **once** on the test year (01.11.2025 – 30.10.2026), which was not used for any earlier decision, and compared it with the linear regression and two naive forecasts. Then we checked each project goal against its success criterion. **Why:** only data the model has never seen shows how well it would work in operation, and only then can we say whether the goals are reached.
+**What we did:** We compared the final XGBoost with linear regression and two naive forecasts on the test period (01.11.2025 – 30.10.2026), then checked each project goal against its success criterion. **Why:** testing on dates after the training period shows how well the fitted model performed as market conditions changed.
 
 ## Results
 
-**All three goals are reached:**
+**Results against the three goals:** “test year” below refers to the 364 days available. Savings quoted per year are approximate: we use the observed totals without extrapolating missing days.
 
 | Goal | Success criterion | Result | Status |
 |---|---|---|---|
 | **1 Explain the price drivers** | main drivers identified in the data and confirmed by the model | six drivers identified in the data and confirmed by the model | reached |
-| **2 Forecast the second day (D+2)** | nMAE < 10 % on a 12-month test year (rMAE ≈ 0.57) | **nMAE 9.94 %**, rMAE 0.55 | reached |
-| **3 Less fossil electricity and lower costs** | shifting 5 kWh/day into the 4 cheapest forecast hours: (a) fossil share ≥ 5 pp below average, (b) energy cost ≥ 25 % lower | (a) **−7.6 pp** (15.3 % vs 22.8 %), (b) **−36 %**, 83 EUR/year | reached |
+| **2 Forecast the second day (D+2)** | nMAE < 10 % over 12 months (rMAE ≈ 0.57) | **nMAE 9.94 %**, rMAE 0.55 | error target met over 364 days |
+| **3 Less fossil electricity and lower costs** | shifting 5 kWh/day into the 4 cheapest forecast hours: (a) fossil share ≥ 5 pp below average, (b) energy cost ≥ 25 % lower | (a) **−7.6 pp** (15.3 % vs 22.8 %), (b) **−36 %**, 83 EUR/year; the D+2 forecast itself adds value for an electric car (+20 EUR/year, −2.9 pp) | reached |
 
 ### Goal 1: Explain the price drivers
 
@@ -418,23 +420,63 @@ Goal 1 is confirmed because two independent views lead to the same drivers: the 
 
 - **What we see:** XGBoost reaches the 10 % target, but only just. The test year had normal volatility (naive previous-week 18.0 %, long-term average 17.6 %), so the result is not due to a calm year. Winter months are easy (4.7–8.9 % per month), spring and summer are hard (10.4–20.1 %, worst in April 2026), but there the lead over the naive forecast is largest.
 
-**Conclusion:** The model forecasts the price of the day after tomorrow about a third more accurately than the best naive forecast and meets the target over the year. It gets the daily shape and the timing of cheap hours right, but underestimates the depth of extreme negative prices around midday and after holidays, and it loses accuracy towards the end of the test year because it is never retrained. Further analyses (best and worst week, error by hour of the day, bootstrap interval): [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Sections 2–4.
+**How certain is a single forecast?** The bootstrap interval above (8.8–11.3 %) describes the uncertainty of the yearly score, not of a single forecast. We therefore also put an **80 % prediction interval** around every hourly forecast, built from the errors on the validation folds and scaled with the price volatility of the last 7 days. It is about **20 EUR/MWh** wide in winter and **40–55 EUR/MWh** from April to October, widest at midday. On the test year **74 %** of the actual prices lie inside, so the interval is somewhat too narrow, most clearly at the end of the test year (October 2026: 48 %) and on holidays. Details and the interval in the example weeks: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Section 3.
+
+**Conclusion:** The model forecasts the price of the day after tomorrow about a third more accurately than the best naive forecast and meets the target over the year. It gets the daily shape and the timing of cheap hours right, but underestimates the depth of extreme negative prices around midday and after holidays, and it loses accuracy towards the end of the test year because it is never retrained. Further analyses (best and worst week, prediction intervals, error by hour of the day, bootstrap interval): [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Sections 2–4.
+
+#### Is the extra complexity of XGBoost worth it? (Occam's razor)
+
+On the test year the linear regression comes surprisingly close: **10.7 %** against **9.94 %**, a difference of only 0.8 percentage points (about 7 % less error). In validation the gap was still 1.7 percentage points (12.2 % vs 10.5 %). Occam's razor says that when two models explain the data almost equally well, the simpler one should be preferred. So does XGBoost justify its complexity?
+
+- **Why the linear model is so close:** most of the forecast comes from inputs that act almost linearly: yesterday's price, last week's price and the weekend (the three most important inputs in both models, Section 4). Because we forecast the *change* against the previous day and not the price level, a large part of the problem is already linear. The non-linear effects that XGBoost captures (thresholds when gas plants set the price, solar only at midday in summer) matter only in some hours.
+- **The gap is small but real:** a paired bootstrap over the test weeks gives a gap of **0.26–1.31 percentage points** (95 % interval); XGBoost is better in 99.9 % of the resamples and in every month from November to August. Only in September and October 2026, when the model has aged, the linear regression is better. Only XGBoost reaches the 10 % target of Goal 2.
+- **What it is worth in practice:** for ranking the hours of a day both models are equally good (both realise 95.6 % of the possible spread in the battery test). Where two days have to be compared, the electric car under Goal 3 below, the linear regression reaches about three quarters of the extra saving of XGBoost (15 instead of 20 EUR per year); the difference is about 6 EUR per year.
+- **Costs of the complexity:** XGBoost needs tuning, is harder to explain to non-experts, and its predictions cannot be read off as coefficients. The linear model even uses more inputs here (65 against 58), but each one has a single coefficient, so it is faster, more transparent and easier to maintain.
+
+**Conclusion:** the choice depends on the application. For an app that only tells a household *when* to run a device, Occam's razor favours the linear regression: it is equally good there and much easier to explain. Where the *level* of the price matters, e.g. comparing the prices of two days or reacting to price spikes, XGBoost is measurably better, but the practical gain is small. We keep XGBoost as the final model because only it meets the target of Goal 2, but the linear regression is a valid, simpler alternative. Details: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Sections 2 and 7.
 
 ### Goal 3: Less fossil electricity and lower costs by shifting consumption
 
-Electricity is not equally clean at every hour. When the sun shines or the wind blows, there is plenty of renewable electricity and the price falls; in the evening or when there is no wind, gas and coal plants have to step in and the price rises. **Cheap electricity is therefore mostly clean electricity.** Our forecast tells a household two days in advance which hours will be cheap.
+Electricity is not equally clean at every hour. When the sun shines or the wind blows, there is plenty of renewable electricity and the price falls; in the evening or when there is no wind, gas and coal plants have to step in and the price rises. **Cheap electricity is therefore mostly clean electricity.** We first check the success criterion and then ask which devices of a household actually need the D+2 forecast.
 
-- **Why this figure:** it shows whether a household that follows our forecast helps the climate and its own budget at the same time.
-- **What we want to analyse:** a household shifts 5 kWh per day (e.g. charging an electric car) into the 4 cheapest forecast hours. Left, how much lower is the fossil share of the generation in CH, DE, FR, IT and AT in these hours over the test year? Right, how much money does the household save per month?
+#### Success criterion: 5 kWh per day in the cheapest hours
+
+- **Why this figure:** it shows whether a household that plans by price helps the climate and its own budget at the same time.
+- **What we want to analyse:** a household shifts 5 kWh per day into the 4 cheapest forecast hours of the day. Left, the fossil share of the generation in CH, DE, FR, IT and AT in these hours; right, the saving per month.
 
 ![Fossil share in the cheapest and most expensive forecast hours over the test year, and the monthly saving of a household shifting 5 kWh per day](figures/eval/05_goal3_fossil_and_saving.png)
 
 - **What we see:**
-  - **(a) Less fossil electricity:** in the 4 cheapest forecast hours the fossil share is **15.3 %**, compared with **22.8 %** on average and 27.7 % in the 4 most expensive hours. The target of −5 percentage points is reached (−7.6).
-  - **(b) Lower costs:** the household pays **151 instead of 234 EUR** per year for these 1,825 kWh, i.e. **36 % less** or **83 EUR per year** (energy price only). The target of −25 % is reached. Most is saved from March to September (6–12 EUR per month), in winter only 2–3 EUR per month.
-  - Even the naive forecast comes close (79 EUR, 15.7 %), because cheap hours are mostly the sunny and windy hours; planning by price at all is what matters most.
+  - **(a) Less fossil electricity:** **15.3 %** in the 4 cheapest forecast hours against **22.8 %** on average (−7.6 pp, target −5 pp).
+  - **(b) Lower costs:** **151 instead of 234 EUR** for 1,820 kWh (5 kWh/day for 364 days), i.e. **−36 %** or **83 EUR** over the test period (target −25 %). Most is saved from March to September, little in winter.
+  - **But:** for shifting *within* one day a household does not need our forecast: the actual prices of the day are published at 12:00 the day before. The criterion shows the value of planning by price, not yet the value of the D+2 forecast.
 
-**Conclusion:** Whoever uses our forecast to plan their consumption saves not only money but also fossil electricity, because clean energy from sun and wind is exactly the cheap energy. Consumption in the cheap hours meets about a third less electricity from coal, gas and oil, and the household pays about a third less for it. The analysis per month (the effect is large in spring and summer and small in winter): [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Section 6.
+#### Which devices need the D+2 forecast?
+
+Only devices that can move energy **between days** can gain from knowing D+2. We therefore plan a typical household (assumptions in [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Section 7):
+
+| Device | Energy | Can be shifted | Saving per year with the published D+1 prices | Extra with the D+2 forecast |
+|---|---|---|---|---|
+| Dishwasher + washing machine | 1.5 kWh/day | within the day | 29 EUR (−41 %) | – |
+| Heat pump water heater | 2.5 kWh/day | within the day | 43 EUR (−37 %) | – |
+| **Electric car** (commuter, 11 kW wallbox) | 6.6 kWh/day | **across days** | 88 EUR (−24 %, against charging on arrival) | **+20 EUR**, −2.9 pp fossil |
+| **Home battery** (10 kWh, 5 kW, no feed-in) | covers ~72 % of the other consumption | across days | **150 EUR** (−39 %) | +2 EUR |
+| Space heating (heat pump, winter) | 20–40 kWh/day | only a few hours | not modelled | – |
+| **Household total** | | | **310 EUR** | **+22 EUR → about 330 EUR per year (−35 %)** |
+
+The appliances use all 364 days. The car and home battery use 362 days because each rolling plan needs prices through D+2. The household total combines these slightly different periods.
+
+- **Why this figure:** the car and the battery are the only devices for which the D+2 forecast can add something that the published prices cannot.
+- **What we want to analyse:** how much cheaper and cleaner do they get when their plan includes D+2?
+
+![Electric car and home battery planned with the published D+1 prices only, with the D+2 forecast, with the linear regression, with a naive D+2 forecast and with perfect foresight](figures/eval/07_household_two_days.png)
+
+- **What we see:**
+  - **Devices that run every day do not need the forecast:** they save 37–41 % with the published prices alone.
+  - **The electric car gains from the second day:** with the D+2 forecast it pays **257 instead of 277 EUR** per year and charges at a fossil share of **20.0 instead of 22.9 %**. It has a large battery and is away at midday, so it profits from waiting for a cheaper night or a sunny weekend. Our forecast reaches the result of perfect foresight (258 EUR). A stronger wallbox saves more: with 3.7 kW the extra saving is only 13 EUR, with 22 kW 21 EUR.
+  - **The home battery saves 150 EUR per year, but not thanks to D+2:** it charges in the cheapest hours and covers the household's consumption in the expensive ones. With 10 kWh it is full within two hours and finds enough spread within every day, so the D+2 forecast adds only about 2 EUR.
+
+**Conclusion:** A household with an electric car, a home battery, a heat pump water heater, a dishwasher and a washing machine saves about **330 EUR per year (−35 %)** on the energy price by planning them by price; the battery and the car contribute the most. These savings make flexible devices, home batteries and PV more lucrative and can therefore motivate more households to invest in them. Whoever plans their consumption by price saves money and fossil electricity at the same time, because clean energy from sun and wind is exactly the cheap energy: about a third less electricity from coal, gas and oil and about a third lower cost in the shifted hours. Most of this needs only the published prices of the next day. The D+2 forecast adds value where a device can wait more than a day, above all the **electric car** (about 20 EUR per year and 3 pp less fossil electricity); for the battery and for devices that run every day, the second day brings (almost) nothing. Details per month and per device: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Sections 6 and 7.
 
 ## Interpretation
 
@@ -442,12 +484,12 @@ Electricity is not equally clean at every hour. When the sun shines or the wind 
 
 Yes, with limits. The problem was that households do not understand why dynamic prices change and cannot plan far enough ahead to profit from them.
 - **Understanding (Goal 1):** the price drivers are identified and explained in plain terms: sun and wind make electricity cheap at midday, demand and gas plants make it expensive in the evening, and the neighbouring markets and the water in the reservoirs set the general level.
-- **Planning (Goal 2):** the price of the day after tomorrow can be forecast with information that is really available on day D: the model cuts the error of the best naive forecast by about a third (14.4 % → 9.9 %) and reaches the target. An energy management system can therefore plan 48 hours instead of 24 hours ahead.
-- **Benefit (Goal 3):** a household that follows the forecast saves money and uses less fossil electricity at the same time; the saving is the incentive to actually shift consumption.
+- **Planning (Goal 2):** in the historical backtest, the model cuts the error of the best naive forecast by about a third (14.4 % → 9.9 %). A live system would need to verify that all inputs are available when it issues the D+2 forecast.
+- **Benefit (Goal 3):** a household that plans by price saves money and uses less fossil electricity at the same time; the saving is the incentive to actually shift consumption. Most of this needs only the published prices of the next day; the D+2 forecast adds value for devices that can wait more than a day, above all the electric car.
 
 ### Practical applicability
 
-The forecast is most reliable in winter and in normal weeks. It is weakest where the price moves most: at the deep negative prices around midday in spring and summer, and after holidays. For shifting consumption, however, the *timing* of the cheap hours matters more than their exact depth, and the model gets the timing right (Goal 3).
+The forecast is most reliable in winter and in normal weeks. It is weakest where the price moves most: at the deep negative prices around midday in spring and summer, and after holidays. For shifting consumption, however, the *timing* of the cheap hours matters more than their exact depth, and the model gets the timing right (Goal 3). The longer horizon pays off for devices with large storage that can wait for a cheaper day, such as an electric car; a small home battery or devices that run every day gain nothing from it.
 
 ### Is the solution generalizable?
 
@@ -457,39 +499,47 @@ Details and all numbers: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb).
 
 ## Limitations
 
+- **Predictor screening:** the correlations and mutual information in Notebook 02 included test-period prices. They may have influenced the initial shortlist, so the reported error could be optimistic even though fitting and tuning used only earlier data. A fully independent check would require a new period unseen during screening.
+- **Forecast timing:** on 25 October 2026, the 25-hour clock-change day in Zurich, the 24-hour lag for 23:00 uses 00:00 on the same delivery day. That price was not yet known on D. We also did not verify whether the daily gas and CO₂ values for D were published by noon. The 9.94 % nMAE is a backtest result, not verified real-time performance.
 - **One test year only:** the 10 % target is met with the realised year, but not with statistical certainty (interval 8.8–11.3 %).
 - **No retraining:** the model is trained once on data up to October 2025; in operation it would have to be updated regularly.
 - **Extreme negative prices and holidays:** the depth of the dips is underestimated or carried over from the previous day.
-- **Goal 3 is a simplified household:** the fossil share uses the measured generation of five countries, not the electricity a Swiss household actually consumes, and is not a proven CO₂ saving. The saving covers only the energy price (no grid fees or taxes) and assumes that 5 kWh per day can be moved freely. In winter the effect is small, and much of it comes from the price signal itself rather than from the forecast quality.
-- **Forecast not yet used in a calculator:** the calculator on the website still plans with the published EKZ tariffs and a 14-day average (see Next Steps).
-
-### Weather forecast instead of production forecasts in MW (possible extension)
-
-The model receives raw weather forecasts, not forecasts of solar, wind and load in megawatts, because the grid operators publish those too late for D+2. An intermediate model could convert the weather into production and residual load (the strongest price driver in the EDA). A first version was tested, but it was not better than giving the weather directly to XGBoost and added about 25 minutes of computing time, so we left it out. Idea, benefits and test: [03_modeling.ipynb](notebooks/03_modeling.ipynb), Section 7.
+- **Goal 3 is a simplified household:** the fossil share uses the measured generation of five countries, not the electricity a Swiss household actually consumes, and is not a proven CO₂ saving. The saving covers only the energy price (no grid fees or taxes). The devices of the household are typical assumptions (energy per day, driving profile, battery size); the battery covers a simple household load profile without feed-in and is charged from the grid only (no PV), and space heating is not modelled. In winter the effect is small, and much of it comes from the price signal itself rather than from the forecast quality.
+- **Weather instead of production forecasts:** the grid operators publish their solar, wind and load forecasts in MW too late for D+2, so the model only receives raw weather forecasts. An intermediate model that converts the weather into production and residual load was tested, but it was not better and added about 25 minutes of computing time ([03_modeling.ipynb](notebooks/03_modeling.ipynb), Section 7).
+- **Forecast not yet in use:** the savings and the planning of the car and the battery are a backtest over the test year; there is no tool yet that delivers the forecast to households every day (see Next Steps).
 
 ## Next Steps
 
-### Battery energy management system (EMS) with the D+2 forecast
+### Savings calculator and energy management system for households
 
-The logical next project is to use the forecast where it creates value: in an energy management system that controls a home battery.
-- **What:** connect the D+2 forecast to the battery planner (model predictive control, MPC) of the calculator on the website ([docs/TECHNICAL.md](docs/TECHNICAL.md)). Today it plans with the published EKZ tariffs for the next day and a 14-day average beyond; with our forecast it could plan 48 hours ahead with a real price forecast for the second day.
-- **Why:** a first test in the evaluation notebook ([04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Section 5) shows that even a simple rule (charge in the 4 cheapest, discharge in the 4 most expensive forecast hours) realises 95.6 % of the possible daily spread with our forecast, compared with 91.0 % with the naive forecast. An MPC that also considers PV production, household load, battery capacity, efficiency losses and grid limits could turn this into real savings and charge the battery at times with less fossil electricity (Goal 3).
-- **How to measure success:** a backtest over the test year comparing the battery with only the known D+1 prices, with the D+2 forecast and with perfect foresight. The forecast is worth it if the savings and the fossil reduction are clearly higher than with D+1 prices alone.
-- **Prerequisites:** a daily forecast run (data download, model, output for the website) and regular retraining of the model, because its accuracy decreases after about a year (Section 5, Goal 2).
+The household analysis under Goal 3 uses fixed, typical devices. A household, however, wants to know: *how much can I save with my devices, and when should I run them?* A logical next project is a tool that answers this and, in a second step, controls the devices itself.
+- **Input:** the household's flexible devices (e.g. electric car, home battery, heat pump water heater, dishwasher, washing machine), how much energy each needs, how many hours it has to run and, for the car, when it is at home.
+- **Output:** for today, tomorrow and the day after tomorrow, the cheapest hours per device, plus an estimate of the yearly saving and of how much less fossil electricity is used. Devices that run every day are planned with the published prices; the D+2 forecast is used for devices that can wait, such as the car.
+- **Energy management system (EMS):** the same planning (model predictive control, as in [04_evaluation.ipynb](notebooks/04_evaluation.ipynb), Section 7) could switch the wallbox, the battery or the water heater automatically. It should also include what our backtest leaves out: PV production, the real household load, the real tariff (grid fees, feed-in tariff) and charging losses.
+- **Basis:** our results give a first estimate: about 330 EUR per year for a typical household with car and battery, and as a rule of thumb about 17–19 EUR per year for every kWh per day that is moved into the cheapest hours.
+- **Prerequisites:** a daily forecast run (data download, model, output for the tool) and regular retraining of the model, because its accuracy decreases after about a year (Section 5, Goal 2).
 
-### Savings calculator for households
+### Preparing for global crises
 
-Goal 3 uses one fixed example: 5 kWh per day in the 4 cheapest hours. A household, however, wants to know: *how much can I save with my devices, and when should I run them?* Based on our forecast, a calculator could answer this:
-- **Input:** the household's flexible devices (e.g. electric car, heat pump water heater, dishwasher, washing machine, home battery), how much energy each needs per day and how many hours it has to run.
-- **Output:** for today, tomorrow and the day after tomorrow, the cheapest hours per device; an estimate of the yearly saving and of how much less fossil electricity is used.
-- **Basis:** the D+2 forecast and the results of the test year. As a rule of thumb, every kWh per day that is moved into the cheapest forecast hours saves about **17 EUR per year** on the energy price (83 EUR for 5 kWh).
+Our model is trained on the calm period since 2024. In a crisis like 2021–2023 (gas shortage, prices up to 872 EUR/MWh) it would fail, because it has never seen such prices and does not know their causes.
+- **Early warning from news:** crises rarely start without warning. News and industry newsletters report gas supply cuts, outages of large power plants (e.g. French nuclear plants), low reservoir levels or political decisions days to weeks before the price reacts. Their content could be turned into a simple crisis signal (e.g. counting key terms or classifying headlines with a language model) and used as an additional input or to switch to a model trained on the crisis years.
+- **Informing households:** when the signal rises, a newsletter or push message could tell households to prepare: charge the car and the battery while prices are still low, move flexible consumption forward, or check whether a fixed tariff is the safer choice for the coming months.
+- **How to measure success:** a backtest on 2021–2023: how many days before the big price jumps would the signal have warned, and how much would a household that reacted have saved?
 
-Together with the battery EMS above, this would turn the calculator on the website into an interactive tool that tells a household when to run which device.
+### Using the forecast uncertainty for safer planning
+
+The 80 % prediction interval (Section 5, Goal 2) shows how certain each forecast is, but it is not yet used in the planning and is somewhat too narrow (74 % coverage).
+- **What:** calibrate the interval better (e.g. with quantile regression, which XGBoost supports, or by widening it after holidays and when the model has aged) and use it in the planning of the car and the battery.
+- **Why:** an EMS could then decide more safely: the electric car would only wait for D+2 if D+2 is cheaper even in the pessimistic case, and the household could be told how reliable tomorrow's recommendation is.
 
 ---
 
 # 6. Sustainable Development Goals
 
-> ⚠️ **Deliverable - 17.12.2026:** Describe your results in the light of sustainability.
+Our project contributes mainly to three of the 17 UN Sustainable Development Goals ([link](https://sdgs.un.org/goals)):
 
-*The United Nations distinguishes 17 Sustainable Development Goals ([link](https://sdgs.un.org/goals)). Put the results of your project in relation to at least one of these goals. A four-sentence description is sufficient.*
+- **SDG 7 – Affordable and Clean Energy (targets 7.1 and 7.2):** solar and wind can only replace fossil plants if consumption follows their weather-dependent production. Our forecast and the household analysis show that cheap hours are mostly clean hours: a typical household with an electric car and a home battery saves about **330 EUR per year (−35 %)** on the energy price by planning by price, which keeps electricity affordable (7.1). These savings make dynamic tariffs, batteries and solar panels more lucrative, so more households are motivated to install PV, which increases the share of renewable energy (7.2).
+- **SDG 13 – Climate Action:** consumption shifted into the cheapest forecast hours meets a fossil share of **15.3 % instead of 22.8 %** in the coupled region CH, DE, FR, IT and AT (−7.6 percentage points); an electric car planned with the D+2 forecast charges at 20.0 % instead of 25.4 % when charging on arrival. Less electricity from coal, gas and oil is needed in these hours.
+- **SDG 12 – Responsible Consumption (target 12.8):** by explaining in plain terms why prices change (sun, wind, demand, neighbouring markets, gas), the project makes households aware of how their own consumption affects cost and emissions.
+
+**Limitation:** the lower fossil share is measured on the generation of five countries and is not a proven CO₂ reduction, and the effect is small in winter, when heating dominates and can hardly be shifted.

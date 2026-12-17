@@ -2,12 +2,15 @@
 
 Forecast situation (D+2):
     On day D, after the Swiss auction for D+1 has been published (~12:00), every hour t of D+2 is
-    forecast. At that time the following is known:
+    forecast. The backtest assumes the following inputs are available:
       * all Swiss and neighbouring prices up to the end of D+1  → price lags ≥ 24 h
       * actual generation and trade (ENTSO-E) up to early D      → actuals only with lag ≥ 72 h
       * gas and CO2 price of day D                               → daily value shifted by 2 days
       * reservoir level (SFOE, weekly, published with delay)     → level of ≥ 7 days ago
       * weather forecasts for D+2 (Open-Meteo, run of day D)     → used directly as predictors
+
+Daily fuel publication times were not verified. On a 25-hour delivery day, a fixed 24-hour
+lag for the final hour reaches into the target day (see Notebook 02).
 
 The TSO forecasts (solar, wind, load) are only published in the evening of D+1 and are unknown at
 forecast time. Instead, the weather forecasts that already existed on day D go directly into the
