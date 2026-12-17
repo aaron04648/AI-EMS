@@ -57,7 +57,7 @@ def with_delta(cols: list[str]) -> list[str]:
 FEATURES = BASE + with_delta(WX)                                 # 17 inputs of the base model
 TEST_CANDIDATES = [c for c in dp.TEST if c != "Wind 100m FR (D+2)"] + ["Wind 100m FR (D+2)"]
 
-# Extra inputs of the second run (step 5); all are known on day D at 12:00
+# Extra inputs of the second run (step 5), subject to the timing assumptions in Notebook 02
 EXTRA_GROUPS = {
     "All weather series (D+2)": with_delta([c for c in WX_ALL if c not in WX]),
     "Day type of D+1 and holidays": ["Holiday CH D+1", "Holiday DE", "Holiday DE D+1", "Day type change"],
@@ -77,7 +77,7 @@ def load_candidates() -> pd.DataFrame:
 
 
 def extra_features(candidates: pd.DataFrame) -> pd.DataFrame:
-    """Calendar and price features of the day before the target day (D+1), known on day D at 12:00.
+    """Calendar and price features assuming publication of D+1 prices by noon on day D.
 
     D+1 is fully known after the auction on day D, so its daily statistics and its day type may be
     used. "Same day type lag" is the price of the same hour on the most recent day (1–7 days back)

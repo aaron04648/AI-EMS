@@ -1,8 +1,8 @@
 """Evaluation of the final D+2 model on the test holdout (used by notebooks/04_evaluation.ipynb).
 
 The final XGBoost and the configuration of the second run are read from data/processed/model_d2/
-(written by 03_modeling.ipynb). The holdout 01.11.2025 – 30.10.2026 was not used for any decision;
-it is evaluated here exactly once.
+(written by 03_modeling.ipynb). The holdout 01.11.2025 – 30.10.2026 was excluded from fitting
+and tuning, but was included in the exploratory predictor screening in 02_data_preparation.ipynb.
 """
 from __future__ import annotations
 
@@ -377,7 +377,7 @@ def season(index: pd.DatetimeIndex) -> np.ndarray:
 def price_scale(price: pd.Series) -> pd.Series:
     """Recent volatility: mean absolute day-to-day price change over the last 7 days.
 
-    For a target hour on D+2 only prices up to the same hour on D+1 are used, i.e. what is known on day D.
+    The fixed 24-hour lag normally ends on D+1, except in the final hour of a 25-hour target day.
     """
     change = (price - price.shift(24)).abs()
     return change.rolling(168, min_periods=100).mean().shift(24)
